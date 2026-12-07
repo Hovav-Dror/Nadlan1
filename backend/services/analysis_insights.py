@@ -164,35 +164,46 @@ def build_adjusted_index(frame: pd.DataFrame) -> dict[str, Any]:
     data = frame.loc[usable]
     target = np.log(price[usable].to_numpy(dtype=float))
     base_year = index_years[0]
-    columns = [np.ones(len(data)), np.log(area[usable].to_numpy(dtype=float))]
-    names = ["const", "log_area"]
     year_values = years[usable].to_numpy()
-    for year in index_years[1:]:
-        columns.append((year_values == year).astype(float))
-        names.append(f"year:{year}")
+    # Indicator columns as (name, row mask). The design matrix is filled in place
+    # once: a whole large city is ~100k rows x ~60 columns, and copies of it were
+    # enough to get the worker killed on the small production server.
+    indicators = [(f"year:{year}", year_values == year) for year in index_years[1:]]
     for key, bands in attribute_bands(data).items():
         present = [label for label in bands.cat.categories if bands.eq(label).any()]
         # The most common band is the reference level; others are offsets from it.
         reference = bands.value_counts().idxmax()
-        for label in present:
-            if label != reference:
-                columns.append(bands.eq(label).to_numpy(dtype=float))
-                names.append(f"{key}:{label}")
-    design = np.column_stack(columns)
-    coef, _, rank, _ = np.linalg.lstsq(design, target, rcond=None)
+        indicators.extend((f"{key}:{label}", bands.eq(label).to_numpy()) for label in present if label != reference)
+    names = ["const", "log_area"] + [name for name, _ in indicators]
+    design = np.empty((len(target), len(names)))
+    design[:, 0] = 1.0
+    design[:, 1] = np.log(area[usable].to_numpy(dtype=float))
+    for position, (_, mask) in enumerate(indicators, start=2):
+        design[:, position] = mask
+    del indicators
+    # Least squares through the k x k normal equations, so no solver copies the matrix.
+    gram, moment = design.T @ design, design.T @ target
+    coef = np.linalg.pinv(gram) @ moment
+    rank = int(np.linalg.matrix_rank(gram))
     residuals = target - design @ coef
     # One robust refit: gross misrecords (whole-building prices, typos in area) would
     # otherwise dominate a least-squares fit on a few hundred deals.
     spread = 1.4826 * float(np.median(np.abs(residuals - np.median(residuals))))
     keep = np.abs(residuals) <= 4 * spread if spread > 0 else np.ones(len(target), dtype=bool)
     if keep.sum() >= MIN_INDEX_PRICES and not keep.all():
-        design, target, year_values = design[keep], target[keep], year_values[keep]
-        coef, _, rank, _ = np.linalg.lstsq(design, target, rcond=None)
-        residuals = target - design @ coef
+        # Subtract the few dropped rows instead of copying the kept ones.
+        dropped = design[~keep]
+        gram = gram - dropped.T @ dropped
+        moment = moment - dropped.T @ target[~keep]
+        coef = np.linalg.pinv(gram) @ moment
+        rank = int(np.linalg.matrix_rank(gram))
+        residuals = (target - design @ coef)[keep]
+        target, year_values = target[keep], year_values[keep]
+    del design
     kept_counts = pd.Series(year_values).value_counts()
     dof = max(len(target) - rank, 1)
     sigma2 = float(residuals @ residuals) / dof
-    covariance = sigma2 * np.linalg.pinv(design.T @ design)
+    covariance = sigma2 * np.linalg.pinv(gram)
     total = float(((target - target.mean()) ** 2).sum())
     raw = pd.Series(price[usable].to_numpy() * 1000 / area[usable].to_numpy()).groupby(years[usable].to_numpy()).median()
 
