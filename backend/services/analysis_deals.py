@@ -500,6 +500,9 @@ def _table_rows(df: pd.DataFrame) -> List[Dict[str, Any]]:
                 "build_year": _compact_number(row.get("build_year")),
                 "building_age": _compact_number(row.get("building age")),
                 "building_floors": _compact_number(row.get("build_floors")),
+                "socio_cluster": _compact_number(row.get("socio_cluster")),
+                "stat_area": _compact_number(row.get("stat_area")),
+                "stat_area_population": _compact_number(row.get("stat_area_population")),
             }
         )
     return rows
@@ -613,7 +616,7 @@ def _yearly_selected_medians(df: pd.DataFrame) -> pd.DataFrame:
     working["PriceUsed"] = pd.to_numeric(working["PriceUsed"], errors="coerce")
     return (
         working.dropna(subset=["deal year", "PriceUsed"])
-        .groupby("deal year", dropna=True)["PriceUsed"]
+        .groupby("deal year", dropna=True, observed=True)["PriceUsed"]
         .median()
         .reset_index()
     )
@@ -700,7 +703,7 @@ def _nunique(values: Any) -> int:
 
 def _tooltip(row: Mapping[str, Any]) -> Optional[str]:
     if "location_basis" in row:
-        basis = {"strict_transaction": "כתובת וקומה בהתאמת עסקה מחמירה", "property_reference": "כתובת/קומה בייחוס לפי מזהה; לא אומתו לעסקה זו", "unmatched": "כתובת או קומה לא ידועות"}
+        basis = {"strict_transaction": "כתובת וקומה בהתאמת עסקה מחמירה", "property_reference": "כתובת/קומה בייחוס לפי מזהה; לא אומתו לעסקה זו", "govmap_transaction": "כתובת וקומה מאותה עסקה ב־GovMap", "govmap_property": "כתובת/קומה של הדירה לפי GovMap; לא אומתו לעסקה זו", "govmap_building": "כתובת הבניין לפי GovMap", "unmatched": "כתובת או קומה לא ידועות"}
         parts = [_date_value(row.get("date")), _display_address(row),
                  "קומה: " + str(_display_value(row.get("floor"))),
                  basis.get(row.get("location_basis"), ""), row.get("GUSH")]

@@ -187,7 +187,9 @@ def apply_common_filters(df: pd.DataFrame, filters: Optional[Mapping[str, Any]])
     if filters is None or df.empty:
         return df.copy()
 
-    result = df.copy()
+    # Every filter below returns a new frame, so the source (often a cached city)
+    # is never modified; copying it up front only doubled the request's memory.
+    result = df
     if filters.get("address"):
         from .address_search import address_mask
         query = filters["address"]
@@ -262,7 +264,8 @@ def apply_common_filters(df: pd.DataFrame, filters: Optional[Mapping[str, Any]])
     result = _apply_new_project_filter(result, _filter_value(filters, "new_project", "new_project_select"))
     result = _apply_exact_filter(result, "apt type", _filter_value(filters, "apartment_types", "apt_type_select", "apt type"))
 
-    return result
+    # A request that filtered nothing still must not hand out the cached frame.
+    return result.copy() if result is df else result
 
 
 def summary_by_gush_year(df: pd.DataFrame) -> pd.DataFrame:
@@ -321,7 +324,7 @@ def _summary_by(df: pd.DataFrame, group_columns: list[str]) -> pd.DataFrame:
     working["price_per_room"] = price_used(working, PRICE_TYPE_ROOM)
 
     return (
-        working.groupby(group_columns, dropna=False)
+        working.groupby(group_columns, dropna=False, observed=True)
         .agg(
             n_deals=("price_millions", "size"),
             price_millions=("price_millions", "median"),

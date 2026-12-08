@@ -24,7 +24,7 @@ def build_gush_map_response(data_store: DataStore, payload: Mapping[str, Any]) -
     if not requested_gushes:
         raise GushMapError("Choose a city or at least one Gush area before loading the map.")
 
-    collection = data_store.load_gush_polygons()
+    collection = data_store.load_gush_polygons(requested_gushes)
     features = _matching_features(collection.get("features") or [], requested_gushes, city_name)
     description_by_gush = {_gush_key(row.get("id")): row for row in city_gushes}
 

@@ -41,7 +41,7 @@ class Store:
     def list_cities(self):
         return [{"id": "alpha", "name": "עיר אלף"}, {"id": "beta", "name": "עיר בית"}]
 
-    def load_cities(self, cities):
+    def load_cities(self, cities, exclude_columns=()):
         names = [city["name"] for city in self.list_cities() if city["id"] in cities]
         return self.frame.loc[self.frame.city.isin(names)].copy()
 

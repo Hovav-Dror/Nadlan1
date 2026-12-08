@@ -21,7 +21,7 @@ def build_analysis_insights(frame: pd.DataFrame) -> dict[str, Any]:
     yearly = pd.DataFrame({"year": years[dated], "price": prices[dated]})
     annual = []
     if not yearly.empty:
-        groups = {int(year): group for year, group in yearly.groupby("year")}
+        groups = {int(year): group for year, group in yearly.groupby("year", observed=True)}
         for year in range(min(groups), max(groups) + 1):
             group = groups.get(year)
             values = group["price"].dropna() if group is not None else pd.Series(dtype=float)
@@ -56,6 +56,7 @@ def build_analysis_insights(frame: pd.DataFrame) -> dict[str, Any]:
         "distribution": distribution,
         "segments": build_segment_breakdown(frame),
         "adjusted_index": build_adjusted_index(frame),
+        "repeat_sales_index": build_repeat_sales_index(frame),
     }
 
 
@@ -102,6 +103,16 @@ def attribute_bands(frame: pd.DataFrame) -> dict[str, pd.Series]:
     return {key: pd.Series(value, index=frame.index) for key, value in bands.items()}
 
 
+SOCIO_LABELS = [str(n) for n in range(1, 11)]
+
+
+def socio_bands(frame: pd.DataFrame) -> pd.Series:
+    """CBS socio-economic cluster of the deal's statistical area (1 = lowest, 10 = highest)."""
+    values = _numeric(frame, "socio_cluster")
+    labels = values.where(values.between(1, 10) & values.mod(1).eq(0)).map(lambda v: str(int(v)) if pd.notna(v) else UNKNOWN_LABEL)
+    return pd.Series(pd.Categorical(labels, categories=SOCIO_LABELS + [UNKNOWN_LABEL], ordered=True), index=frame.index)
+
+
 def build_segment_breakdown(frame: pd.DataFrame) -> dict[str, Any]:
     """Price by attribute band, with a premium measured against the same-year median.
 
@@ -113,13 +124,16 @@ def build_segment_breakdown(frame: pd.DataFrame) -> dict[str, Any]:
     prices = _numeric(frame, "price_per_m2")
     years = _numeric(frame, "deal year")
     valid_year = prices.notna() & years.notna()
-    year_groups = prices[valid_year].groupby(years[valid_year])
+    year_groups = prices[valid_year].groupby(years[valid_year], observed=True)
     year_median = year_groups.transform("median")
     year_count = year_groups.transform("count")
     relative = (prices[valid_year] / year_median).where(year_count >= MIN_INDEX_YEAR_PRICES)
     relative = relative.reindex(frame.index)
     dimensions = {}
-    for key, bands in attribute_bands(frame).items():
+    all_bands = attribute_bands(frame)
+    if "socio_cluster" in frame:
+        all_bands["socio"] = socio_bands(frame)
+    for key, bands in all_bands.items():
         rows = []
         for label in bands.cat.categories:
             mask = bands.eq(label)
@@ -205,7 +219,7 @@ def build_adjusted_index(frame: pd.DataFrame) -> dict[str, Any]:
     sigma2 = float(residuals @ residuals) / dof
     covariance = sigma2 * np.linalg.pinv(gram)
     total = float(((target - target.mean()) ** 2).sum())
-    raw = pd.Series(price[usable].to_numpy() * 1000 / area[usable].to_numpy()).groupby(years[usable].to_numpy()).median()
+    raw = pd.Series(price[usable].to_numpy() * 1000 / area[usable].to_numpy()).groupby(years[usable].to_numpy(), observed=True).median()
 
     for year in index_years:
         if year == base_year:
@@ -229,5 +243,160 @@ def build_adjusted_index(frame: pd.DataFrame) -> dict[str, Any]:
         "excluded_outliers": int(usable.sum()) - int(len(target)),
         "r_squared": round(1 - float(residuals @ residuals) / total, 3) if total > 0 else None,
         "controls": ["area", "rooms", "floor", "age", "type"],
+    })
+    return result
+
+
+MIN_REPEAT_YEAR_PAIRS = 10
+MIN_REPEAT_PAIRS = 30
+MAX_SALES_PER_UNIT = 6
+MIN_HOLD_DAYS = 180
+
+
+def repeat_sale_pairs(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Consecutive full sales of one apartment, kept only when they look like the same unit.
+
+    The unit is gush-chelka-sub_chelka with all three positive. A key with more than
+    MAX_SALES_PER_UNIT sales, or two records on one day, is usually not one apartment
+    (some keys carry hundreds of deals), so it is left out. A pair is dropped when known
+    area, rooms or construction year disagree, or when the two sales are under
+    MIN_HOLD_DAYS apart (resales that fast are often not market sales).
+    """
+    counts = {"units": 0, "pairs_considered": 0, "busy_units": 0, "attribute_mismatch": 0, "short_hold": 0, "same_year": 0}
+    needed = ["GUSH", "date", "price_millions"]
+    if frame.empty or any(column not in frame for column in needed):
+        return pd.DataFrame(), counts
+    data = pd.DataFrame({
+        "unit": frame["GUSH"].astype("string"),
+        "date": pd.to_datetime(frame["date"], errors="coerce"),
+        "price": _numeric(frame, "price_millions"),
+        "area": _numeric(frame, "area"),
+        "rooms": _numeric(frame, "rooms"),
+        "built": _numeric(frame, "build_year"),
+    })
+    if "sale_portion" in frame:
+        data = data[_numeric(frame, "sale_portion").eq(1)]
+    parts = data["unit"].str.split("-", expand=True)
+    if parts.shape[1] != 3:
+        return pd.DataFrame(), counts
+    parts = parts.apply(pd.to_numeric, errors="coerce")
+    data = data[parts.gt(0).all(axis=1) & data["date"].notna() & data["price"].gt(0)]
+    sales = data.groupby("unit", observed=True)["date"].agg(["size", "nunique"])
+    busy = sales.index[(sales["size"] > MAX_SALES_PER_UNIT) | (sales["size"] != sales["nunique"])]
+    counts["busy_units"] = int(len(busy))
+    data = data[~data["unit"].isin(busy) & data["unit"].map(sales["size"]).gt(1)]
+    counts["units"] = int(data["unit"].nunique())
+    data = data.sort_values(["unit", "date"])
+    first = data.groupby("unit", observed=True).shift(1)
+    pairs = pd.DataFrame({
+        "unit": data["unit"], "date1": first["date"], "date2": data["date"],
+        "price1": first["price"], "price2": data["price"],
+        "area1": first["area"], "area2": data["area"], "rooms1": first["rooms"], "rooms2": data["rooms"],
+        "built1": first["built"], "built2": data["built"],
+    }).dropna(subset=["date1"])
+    counts["pairs_considered"] = int(len(pairs))
+
+    def disagree(a, b, tolerance):
+        both = pairs[a].gt(0) & pairs[b].gt(0)
+        return both & ((pairs[a] - pairs[b]).abs() > tolerance(pairs[[a, b]].max(axis=1)))
+
+    mismatch = (disagree("area1", "area2", lambda m: np.maximum(2.0, 0.05 * m))
+                | disagree("rooms1", "rooms2", lambda m: 0.01)
+                | disagree("built1", "built2", lambda m: 1.0))
+    counts["attribute_mismatch"] = int(mismatch.sum())
+    short = (pairs["date2"] - pairs["date1"]).dt.days < MIN_HOLD_DAYS
+    counts["short_hold"] = int((short & ~mismatch).sum())
+    pairs = pairs[~mismatch & ~short].copy()
+    pairs["year1"], pairs["year2"] = pairs["date1"].dt.year, pairs["date2"].dt.year
+    same_year = pairs["year1"].eq(pairs["year2"])
+    counts["same_year"] = int(same_year.sum())
+    pairs = pairs[~same_year]
+    pairs["log_change"] = np.log(pairs["price2"].to_numpy(dtype=float) / pairs["price1"].to_numpy(dtype=float))
+    pairs["gap_years"] = (pairs["date2"] - pairs["date1"]).dt.days / 365.25
+    return pairs, counts
+
+
+def build_repeat_sales_index(frame: pd.DataFrame) -> dict[str, Any]:
+    """Weighted repeat-sales index (Case-Shiller method) on the selection's own resales.
+
+    Each pair says how one apartment's price changed between two years:
+    log(p2 / p1) = index[year2] - index[year1]. Least squares over all pairs gives the
+    yearly index without needing any attribute model. Pairs far apart in time are
+    noisier, so a second pass weights each pair by the inverse of the error variance
+    predicted from its holding period.
+    """
+    pairs, counts = repeat_sale_pairs(frame)
+    result: dict[str, Any] = {"min_year_pairs": MIN_REPEAT_YEAR_PAIRS, "pairs": 0, "years": [], "base_year": None, **counts}
+    if pairs.empty:
+        result["reason"] = "insufficient"
+        return result
+    touches = pd.concat([pairs["year1"], pairs["year2"]]).value_counts()
+    years = sorted(int(year) for year, n in touches.items() if n >= MIN_REPEAT_YEAR_PAIRS)
+    pairs = pairs[pairs["year1"].isin(years) & pairs["year2"].isin(years)]
+    if len(years) < 2 or len(pairs) < MIN_REPEAT_PAIRS:
+        result["reason"] = "insufficient"
+        return result
+
+    position = {year: i - 1 for i, year in enumerate(years)}  # the base year has no column
+    k = len(years) - 1
+    first = pairs["year1"].map(position).to_numpy()
+    second = pairs["year2"].map(position).to_numpy()
+    target = pairs["log_change"].to_numpy(dtype=float)
+    gaps = pairs["gap_years"].to_numpy(dtype=float)
+
+    def solve(weights):
+        # Every row is +1 at year2 and -1 at year1, so the normal equations are built
+        # from index pairs directly; nothing larger than k x k is ever allocated.
+        gram, moment = np.zeros((k + 1, k + 1)), np.zeros(k + 1)
+        a, b = first + 1, second + 1  # slot 0 collects the base year and is dropped
+        np.add.at(gram, (b, b), weights)
+        np.add.at(gram, (a, a), weights)
+        np.add.at(gram, (a, b), -weights)
+        np.add.at(gram, (b, a), -weights)
+        np.add.at(moment, b, weights * target)
+        np.add.at(moment, a, -weights * target)
+        gram, moment = gram[1:, 1:], moment[1:]
+        inverse = np.linalg.pinv(gram)
+        coef = inverse @ moment
+        full = np.concatenate([[0.0], coef])
+        return coef, inverse, target - (full[second + 1] - full[first + 1])
+
+    weights = np.ones(len(target))
+    coef, inverse, residuals = solve(weights)
+    # Robust pass: a typo in one price would otherwise move a whole year.
+    spread = 1.4826 * float(np.median(np.abs(residuals - np.median(residuals))))
+    keep = np.abs(residuals) <= 4 * spread if spread > 0 else np.ones(len(target), dtype=bool)
+    excluded = int((~keep).sum())
+    weights = keep.astype(float)
+    coef, inverse, residuals = solve(weights)
+    # Case-Shiller second stage: squared residuals grow with the holding period.
+    slope, intercept = np.polyfit(gaps[keep], residuals[keep] ** 2, 1) if keep.sum() > 2 else (0.0, 1.0)
+    variance = np.maximum(intercept + slope * gaps, 0.25 * float(np.mean(residuals[keep] ** 2)))
+    weights = keep / variance
+    coef, inverse, residuals = solve(weights)
+    dof = max(int(keep.sum()) - k, 1)
+    sigma2 = float((weights * residuals ** 2).sum()) / dof
+    covariance = sigma2 * inverse
+
+    kept = pairs[keep]
+    per_year = pd.concat([kept["year1"], kept["year2"]]).value_counts()
+    for year in years:
+        if year == years[0]:
+            value, low, high = 100.0, None, None
+        else:
+            p = position[year]
+            estimate, error = coef[p], math.sqrt(max(covariance[p, p], 0.0))
+            value = 100 * math.exp(estimate)
+            low, high = 100 * math.exp(estimate - 1.96 * error), 100 * math.exp(estimate + 1.96 * error)
+        result["years"].append({
+            "year": year, "pairs": int(per_year.get(year, 0)), "index": round(value, 1),
+            "low": None if low is None else round(low, 1), "high": None if high is None else round(high, 1),
+        })
+    result.update({
+        "base_year": years[0],
+        "pairs": int(keep.sum()),
+        "apartments": int(kept["unit"].nunique()),
+        "excluded_outliers": excluded,
+        "median_hold_years": round(float(np.median(kept["gap_years"])), 1),
     })
     return result

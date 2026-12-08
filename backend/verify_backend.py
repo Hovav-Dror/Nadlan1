@@ -327,7 +327,7 @@ def verify_analysis_deals_helpers() -> dict[str, object]:
                 }
             )
 
-        def load_cities(self, cities):
+        def load_cities(self, cities, exclude_columns=()):
             assert cities == ["בדיקה"]
             return self.frame.copy()
 
@@ -504,7 +504,7 @@ def verify_compare_areas_helpers() -> dict[str, object]:
         def cities_for_gushes(self, gushes):
             return [{"id": "test_city", "name": "בדיקה", "rows": len(self.frame)}] if gushes else []
 
-        def load_cities(self, cities):
+        def load_cities(self, cities, exclude_columns=()):
             assert cities == ["test_city"]
             return self.frame.copy()
 
@@ -619,7 +619,7 @@ def verify_city_comparison_helpers() -> dict[str, object]:
         def list_cities(self):
             return [{"id": "city_a", "name": "עיר א"}, {"id": "city_b", "name": "עיר ב"}]
 
-        def load_cities(self, cities):
+        def load_cities(self, cities, exclude_columns=()):
             return pd.concat([self.frames[city] for city in cities], ignore_index=True)
 
     store = FakeStore()
@@ -659,12 +659,15 @@ def verify_city_comparison_helpers() -> dict[str, object]:
     assert "source_root" not in str(response)
 
     too_many_store = FakeStore()
-    too_many_store.list_cities = lambda: [{"id": f"city_{i}", "name": f"עיר {i}"} for i in range(21)]
+    too_many_store.list_cities = lambda: [{"id": f"city_{i}", "name": f"עיר {i}", "rows": i} for i in range(21)]
     try:
-        build_city_comparison_summary_response(too_many_store, {})
+        build_city_comparison_summary_response(too_many_store, {"cities": [f"city_{i}" for i in range(21)]})
         raise AssertionError("Expected max city guardrail to reject 21 cities")
     except CityComparisonError as exc:
         assert "20" in exc.public_message
+    # No selection means the 20 largest settlements, never every settlement at once.
+    default = resolve_city_comparison_selection(too_many_store, {})
+    assert [city["id"] for city in default["cities"]] == [f"city_{i}" for i in range(20, 0, -1)]
 
     bad_y = {"cities": ["city_a"], "y_variable": "unknown"}
     try:
@@ -921,7 +924,7 @@ def verify_download_helpers() -> dict[str, object]:
             assert city == "test_city"
             return self.frame.copy()
 
-        def load_cities(self, cities):
+        def load_cities(self, cities, exclude_columns=()):
             assert cities == ["test_city"]
             return self.frame.copy()
 

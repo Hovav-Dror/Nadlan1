@@ -20,7 +20,12 @@ def address_mask(values, query):
     tokens = address_tokens(query)
     if not tokens:
         return pd.Series(False, index=values.index)
-    normalized = values.fillna('').astype(str).map(normalize_address)
+    if isinstance(values.dtype, pd.CategoricalDtype):
+        # Match each distinct address once, then spread the answer to its rows.
+        found = address_mask(pd.Series(values.cat.categories.astype(str)), query).to_numpy()
+        codes = values.cat.codes.to_numpy()
+        return pd.Series((codes >= 0) & found[codes.clip(min=0)] if len(found) else False, index=values.index)
+    normalized = values.astype(object).fillna('').astype(str).map(normalize_address)
     matched = pd.Series(True, index=values.index)
     for token in tokens:
         pattern = r'(?<!\d)' + re.escape(token) + r'(?!\d)' if token.isdigit() else re.escape(token)

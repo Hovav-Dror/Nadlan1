@@ -869,7 +869,9 @@
     setOptions(byId("city-comparison-select"), cityOptions, true);
     setOptions(byId("gush-city-select"), cityOptions, false);
 
-    var defaultCityIds = (meta.cities || []).slice(0, 20).map(function (city) { return city.id; });
+    // The 20 largest settlements by deals; the full list holds every settlement.
+    var defaultCityIds = (meta.cities || []).slice().sort(function (a, b) { return (b.rows || 0) - (a.rows || 0); })
+      .slice(0, 20).map(function (city) { return city.id; });
     setSelectedValues(byId("city-comparison-select"), defaultCityIds);
     renderCityComparisonPicker();
     scheduleCityFilterOptions();
@@ -1724,7 +1726,8 @@
   }
 
   function pilotActive() {
-    return Boolean(state.meta && state.meta.source && state.meta.source.pilot);
+    var source = state.meta && state.meta.source;
+    return Boolean(source && (source.pilot || source.location_references));
   }
 
   function cleanAnalysisUrl() {
@@ -2461,7 +2464,7 @@
     byId("analysis-price-type").closest(".plot-controls").classList.toggle("aggregate-controls", mode !== "scatter");
     // Both views fix their own metric: the index models total price with area as a
     // control, and segment premiums compare price per m².
-    byId("analysis-price-type").disabled = mode === "adjusted" || mode === "segments";
+    byId("analysis-price-type").disabled = mode === "adjusted" || mode === "segments" || mode === "repeat";
     byId("analysis-segment-dim").closest("label").hidden = mode !== "segments";
     byId("analysis-view-description").textContent = window.NadlanInsights.description(mode, state.latestAnalysisData && state.latestAnalysisData.insights);
   }
@@ -3348,7 +3351,7 @@
   function pilotTableValue(row, key) {
     var value = row[key];
     if (!pilotActive()) return value;
-    if (key === "location_basis") return ({strict_transaction: "התאמת עסקה מחמירה", property_reference: "ייחוס לפי מזהה — לא אומת לעסקה", unmatched: "ללא שיוך", legacy_record: "כתובת וקומה בדיווח מידע לעם — התמנון"})[value] || "ללא שיוך";
+    if (key === "location_basis") return ({strict_transaction: "התאמת עסקה מחמירה", property_reference: "ייחוס לפי מזהה — לא אומת לעסקה", govmap_transaction: "אותה עסקה ב־GovMap", govmap_property: "אותה דירה ב־GovMap — לא אומת לעסקה", govmap_building: "אותה חלקה ב־GovMap — כתובת הבניין בלבד", unmatched: "ללא שיוך", legacy_record: "כתובת וקומה בדיווח מידע לעם — התמנון"})[value] || "ללא שיוך";
     if (key === "legacy_match") return value === "strict_transaction" ? "התאמת עסקה מאומתת" : "ללא התאמה מאומתת";
     if (key === "quality_flags") {
       if (row.location_basis === "legacy_record") return "לפי הרשומה הישנה; חלק המכירה אינו ידוע";
@@ -3621,7 +3624,9 @@
       ["מקור", row.source_label || (row.source_id ? "גרסאות לעם" : "מידע לעם — התמנון")]];
     var metadata = [["גוש / חלקה / תת־חלקה", row.gush_code],
       ["בסיס שיוך כתובת וקומה", pilotTableValue(row, "location_basis")],
+      ["אזור סטטיסטי (למ״ס 2022)", row.stat_area == null ? null : row.stat_area + (row.stat_area_population != null ? " · " + formatNumber(row.stat_area_population) + " תושבים" : "")],
       ["חוסרים והערות", pilotTableValue(row, "quality_flags")], ["מזהה רשומת מקור", row.source_id || row.record_id]];
+    if (row.socio_cluster != null) fields.push(["אשכול חברתי־כלכלי (1–10)", row.socio_cluster]);
     function fieldMarkup(field) {
       return '<div class="deal-field"><dt>' + escapeHtml(field[0]) + '</dt><dd dir="auto">' + escapeHtml(valueOrDash(field[1])) + '</dd></div>';
     }
@@ -3632,7 +3637,8 @@
       '<div class="deal-navigation"><button data-deal-action="back" class="secondary" type="button">' + (state.analysisMode === "chart" && state.latestAnalysisRows.length ? 'סגירת פרטי העסקה וחזרה לגרף' : (state.analysisMode === 'lookup' && state.lookupData ? 'חזרה לתוצאות החיפוש' : 'לתצוגה הראשית')) + '</button><button data-deal-action="building" class="secondary" type="button">כל העסקאות בבניין</button><button data-deal-action="map" class="secondary" type="button">הגוש במפה</button></div>' +
       '<dl class="deal-stats">' + fields.map(fieldMarkup).join("") + '</dl>' +
       (suspect.length ? '<p class="deal-location-note">' + escapeHtml(suspect.join(" · ") + ". הערכים נשמרו כפי שדווחו במקור.") + '</p>' : '') +
-      (row.location_basis === "property_reference" ? '<p class="deal-location-note">הכתובת והקומה משויכות לפי מזהה נכס; לא אומתו לעסקה זו.</p>' : '') +
+      (row.location_basis === "property_reference" || row.location_basis === "govmap_property" ? '<p class="deal-location-note">הכתובת והקומה משויכות לפי מזהה נכס; לא אומתו לעסקה זו.</p>' : '') +
+      (row.location_basis === "govmap_building" ? '<p class="deal-location-note">הכתובת היא כתובת הבניין לפי GovMap. הקומה לא ידועה.</p>' : '') +
       '<details class="deal-metadata"><summary>זיהוי הנכס, מקור ואיכות הנתונים</summary><dl>' + metadata.map(fieldMarkup).join("") +
       '</dl></details><section id="deal-history" aria-live="polite"></section></div>';
     if (row.record_id && !skipHistory) loadDealHistory(row.city, row.record_id, state.dealRequestId);

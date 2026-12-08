@@ -12,7 +12,7 @@ class Store:
     def __init__(self, frame):
         self.frame = frame
 
-    def load_cities(self, cities):
+    def load_cities(self, cities, exclude_columns=()):
         return self.frame.copy()
 
 

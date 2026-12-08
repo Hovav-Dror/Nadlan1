@@ -62,8 +62,8 @@ def lookup_address(legacy, current, payload):
     if len(keys) > 50:
         raise CalculationServiceError('נמצאו יותר מ־50 מזהים; הוסיפו מספר בית או קומה לחיפוש.')
     new_rows = new[new._key.isin(keys)]
-    old_counts = old.groupby(['_key', '_date']).size()
-    new_counts = new.groupby(['_key', '_date']).size()
+    old_counts = old.groupby(['_key', '_date'], observed=True).size()
+    new_counts = new.groupby(['_key', '_date'], observed=True).size()
     consumed = set()
     rows = []
     for _, row in new_rows.iterrows():
