@@ -31,16 +31,43 @@ def build_filter_options(data_store: DataStore, payload: Optional[Mapping[str, A
     if not cities:
         raise FilterMetadataError("At least one city is required.")
 
-    frame = data_store.load_cities(cities)
     location_filters = _location_filters(request_payload)
-    filtered = apply_common_filters(frame, location_filters)
+    filtered = _filtered_option_frame(data_store, cities, location_filters)
     apartment_types = list(data_store.load_apt_types().get("apt_types", []))
 
     return build_filter_options_from_frame(filtered, apartment_types)
 
 
+# The only columns the filter options read after the location filter.
+OPTION_COLUMNS = ("price_millions", "area", "rooms", "floor", "deal year", "build_year",
+                  "building age", "build_floors", "apt type", "roof")
+# Per-deal columns neither the location filter nor the options read.
+OPTION_UNUSED_COLUMNS = ("GUSH", "date", "New_Project", "story", "deal_amount", "declared_amount",
+                         "settlement_code", "scraped_at", "source_id", "legacy_match", "quality_flags",
+                         "location_reference_id", "stat_area_basis", "stat_area", "stat_area_population",
+                         "socio_cluster", "legacy_record_id", "source_file", "source", "source_version")
+
+
+def _filtered_option_frame(data_store: DataStore, cities: Sequence[str], location_filters: Mapping[str, Any]) -> pd.DataFrame:
+    """Filter city by city and keep only the option columns.
+
+    The page asks for options of the twenty largest settlements on every load;
+    loaded together with every column they need more than the small server's memory.
+    """
+    frames = getattr(data_store, "iter_city_frames", None)
+    if len(cities) < 2 or frames is None:
+        return apply_common_filters(data_store.load_cities(cities), location_filters)
+    kept: List[pd.DataFrame] = []
+    for frame in frames(cities, OPTION_UNUSED_COLUMNS):
+        selected = apply_common_filters(frame, location_filters)
+        kept.append(selected[[column for column in OPTION_COLUMNS if column in selected.columns]])
+        del frame, selected
+    return pd.concat(kept, ignore_index=True) if kept else pd.DataFrame(columns=list(OPTION_COLUMNS))
+
+
 def build_filter_options_from_frame(df: pd.DataFrame, apartment_types: Sequence[str]) -> Dict[str, Any]:
-    cleaned = remove_price_outliers_by_year(df)
+    # Only the count is shown, so judge outliers on the two columns that decide them.
+    cleaned = remove_price_outliers_by_year(df[[c for c in ("price_millions", "deal year") if c in df.columns]])
     rooms = _room_choices(df.get("rooms"))
     return _json_ready(
         {
