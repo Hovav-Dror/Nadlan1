@@ -871,6 +871,10 @@
     setOptions(byId("gush-city-select"), groupedCityOptions, false);
     attachCitySearch(byId("city-select"), meta.cities || []);
     attachCitySearch(byId("gush-city-select"), meta.cities || []);
+    if (byId("valuation-city")) {
+      setOptions(byId("valuation-city"), groupedCityOptions, false);
+      attachCitySearch(byId("valuation-city"), meta.cities || []);
+    }
 
     // The 20 largest settlements by deals; the full list holds every settlement.
     var defaultCityIds = (meta.cities || []).slice().sort(function (a, b) { return (b.rows || 0) - (a.rows || 0); })

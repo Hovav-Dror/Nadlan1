@@ -13,6 +13,7 @@
     <script src="assets/analysis-insights.js" defer></script>
     <script src="assets/app.js" defer></script>
     <script src="assets/ui-layout.js" defer></script>
+    <script src="assets/valuation.js" defer></script>
   </head>
   <body>
     <header class="topbar">
@@ -53,6 +54,7 @@
         <button class="tab" id="tab-city" data-tab="city" role="tab" aria-controls="panel-city" aria-selected="false">City Comparison</button>
         <button class="tab" id="tab-gush" data-tab="gush" role="tab" aria-controls="panel-gush" aria-selected="false">City Performance</button>
         <button class="tab" id="tab-map" data-tab="map" role="tab" aria-controls="panel-map" aria-selected="false">Gush Map</button>
+        <button class="tab" id="tab-valuation" data-tab="valuation" role="tab" aria-controls="panel-valuation" aria-selected="false">הערכת שווי</button>
         <span class="tab-group-label">Utilities</span>
         <button class="tab tab-secondary" id="tab-metadata" data-tab="metadata" role="tab" aria-controls="panel-metadata" aria-selected="false">Data Health</button>
         <button class="tab tab-secondary" id="tab-downloads" data-tab="downloads" role="tab" aria-controls="panel-downloads" aria-selected="false">Exports</button>
@@ -435,6 +437,50 @@
             <div id="analysis-table" class="table-wrap"></div>
           </section>
 
+          <section class="tab-panel" id="panel-valuation" role="tabpanel" aria-labelledby="tab-valuation" hidden>
+            <div class="panel-heading">
+              <div>
+                <h2>הערכת שווי לא מחייבת</h2>
+                <p>הערכה לפי עסקאות דומות שדווחו לרשות המסים: אותו בניין, רחוב או אזור, בגודל דומה ובשנים האחרונות.</p>
+              </div>
+            </div>
+            <p class="valuation-disclaimer rtl-text">ההערכה אינה שמאות ואינה מחייבת. היא מבוססת רק על עסקאות מדווחות, ואינה יודעת על מצב הנכס, שיפוץ, נוף, חניה, מעלית או זכויות בנייה.</p>
+            <div class="valuation-form" role="search" aria-label="פרטי הנכס להערכה">
+              <label class="valuation-city-field">יישוב<select id="valuation-city" autocomplete="off"></select></label>
+              <label class="valuation-wide">רחוב ומספר בית<input type="search" id="valuation-address" placeholder="לדוגמה: בויאר 12" maxlength="160" autocomplete="off"></label>
+              <label>שטח (מ״ר)<input id="valuation-area" type="number" min="15" max="1000" step="1" inputmode="decimal" placeholder="לדוגמה: 90" autocomplete="off"></label>
+              <label>חדרים<input id="valuation-rooms" type="number" min="1" max="12" step="0.5" inputmode="decimal" placeholder="רשות" autocomplete="off"></label>
+              <label>קומה<input id="valuation-floor" type="number" min="-2" max="100" step="1" inputmode="numeric" placeholder="רשות" autocomplete="off"></label>
+              <label>שנת בנייה<input id="valuation-build-year" type="number" min="1900" max="2035" step="1" inputmode="numeric" placeholder="רשות" autocomplete="off"></label>
+              <label>סוג הנכס<select id="valuation-kind" autocomplete="off">
+                <option value="apartment">דירה</option>
+                <option value="garden">דירת גן</option>
+                <option value="roof">דירת גג</option>
+                <option value="house">קוטג׳ או בית פרטי</option>
+              </select></label>
+            </div>
+            <details id="valuation-options" class="valuation-options">
+              <summary>התאמת העסקאות להשוואה</summary>
+              <div class="valuation-option-grid">
+                <label>עסקאות מהשנים האחרונות<select id="valuation-years"><option value="2">שנתיים</option><option value="3" selected>3 שנים</option><option value="5">5 שנים</option></select></label>
+                <label>גודל דומה<select id="valuation-size"><option value="narrow">עד 15% הבדל</option><option value="normal" selected>עד 25% הבדל</option><option value="wide">עד 40% הבדל</option></select></label>
+                <label>אזור ההשוואה<select id="valuation-scope"><option value="auto" selected>אוטומטי: מרחיב לפי הצורך</option><option value="street">רק הבניין והרחוב</option><option value="neighborhood">עד גבולות השכונה</option></select></label>
+                <label>משקל לעסקאות חדשות<select id="valuation-recency"><option value="none">כל השנים באותו משקל</option><option value="normal" selected>רגיל</option><option value="strong">גבוה</option></select></label>
+                <label class="checkbox-field"><input id="valuation-exclude-new" type="checkbox"> בלי בניינים חדשים (עד שנתיים)</label>
+                <label class="checkbox-field"><input id="valuation-exclude-ground" type="checkbox"> בלי קומת קרקע</label>
+              </div>
+              <p class="helper-text">אחרי החישוב אפשר גם להוציא עסקה מסוימת מהטבלה, וההערכה מתעדכנת מיד.</p>
+            </details>
+            <div class="actions valuation-actions"><button id="run-valuation" type="button">חישוב הערכה</button></div>
+            <div id="valuation-state" class="state" aria-live="polite"></div>
+            <div id="valuation-result" hidden>
+              <div id="valuation-summary" class="valuation-summary"></div>
+              <div id="valuation-notes" class="valuation-notes rtl-text"></div>
+              <h3 class="valuation-table-title">העסקאות שעליהן מבוססת ההערכה</h3>
+              <p class="helper-text">המחיר המעודכן למ״ר הוא מחיר העסקה אחרי התאמה למגמת המחירים ביישוב עד היום. עסקה שסומנה כחריגה אינה נכללת בהתחלה. אפשר לסמן או לבטל כל עסקה.</p>
+              <div id="valuation-table" class="table-wrap" tabindex="0" aria-label="עסקאות ההשוואה; אפשר לגלול אופקית"></div>
+            </div>
+          </section>
           <section class="tab-panel" id="panel-map" role="tabpanel" aria-labelledby="tab-map">
             <div class="workflow-banner">
               <div>
