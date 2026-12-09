@@ -3,7 +3,7 @@
 
   // Non-binding valuation tab. The server picks comparable deals and weights;
   // toggling a deal here recomputes the estimate locally with the same math.
-  var state = { data: null, included: {} };
+  var state = { data: null, included: {}, addressOptions: null, addressKey: "", addressTimer: null, autoNote: "" };
 
   function byId(id) { return document.getElementById(id); }
 
@@ -100,6 +100,7 @@
     var html = "<p>" + escapeHtml(place) + ". הנתונים מעודכנים עד " + escapeHtml(formatDate(data.data_through)) + ".</p>" +
       "<p>מקור העסקאות: " + escapeHtml(tiers) + (data.comparables_total > data.comparables.length ? ". בטבלה " + data.comparables.length + " העסקאות בעלות המשקל הגבוה מתוך " + data.comparables_total : "") + ".</p>" +
       "<p>" + escapeHtml(trendText) + "</p>";
+    if (state.autoNote) html += "<p>" + escapeHtml(state.autoNote) + "</p>";
     (data.warnings || []).forEach(function (warning) { html += '<p class="notice warning">' + escapeHtml(warning) + "</p>"; });
     byId("valuation-notes").innerHTML = html;
   }
@@ -127,6 +128,66 @@
       "<th>מחיר</th><th>למ״ר</th><th>למ״ר מעודכן</th><th>משקל</th></tr></thead><tbody>" + rows + "</tbody></table>";
   }
 
+  function roomsText(rooms) { return rooms ? plain(rooms) + " חדרים" : "חדרים לא ידועים"; }
+
+  function floorText(option) {
+    if (option.floor_min == null) return "";
+    return option.floor_min === option.floor_max ? "קומה " + plain(option.floor_min) : "קומות " + plain(option.floor_min) + "–" + plain(option.floor_max);
+  }
+
+  function addressKey() { return byId("valuation-city").value + "|" + byId("valuation-address").value.trim(); }
+
+  async function loadAddressOptions() {
+    var key = addressKey();
+    var address = byId("valuation-address").value.trim();
+    if (!byId("valuation-city").value || !/\d/.test(address)) {
+      state.addressOptions = null; state.addressKey = ""; byId("valuation-address-options").innerHTML = "";
+      return null;
+    }
+    if (key === state.addressKey && state.addressOptions) return state.addressOptions;
+    try {
+      var response = await fetch("api/valuation/address-options", {
+        method: "POST",
+        headers: { "Accept": "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ city: byId("valuation-city").value, address: address })
+      });
+      var body = await response.json();
+      if (key !== addressKey()) return null;
+      state.addressOptions = body.data || { options: [] };
+      state.addressKey = key;
+      renderAddressOptions();
+      return state.addressOptions;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function renderAddressOptions() {
+    var data = state.addressOptions;
+    var target = byId("valuation-address-options");
+    if (!data) { target.innerHTML = ""; return; }
+    if (!data.options.length) {
+      target.innerHTML = "<p>לא נמצאו עסקאות בכתובת הזו. יש להזין את שטח הדירה.</p>";
+      return;
+    }
+    var area = numberValue("valuation-area");
+    var rooms = numberValue("valuation-rooms");
+    target.innerHTML = "<p>דירות שנמכרו ב" + escapeHtml(data.building) + ". אפשר לבחור את הדירה הדומה לשלך:</p>" +
+      '<div class="valuation-address-choices">' + data.options.map(function (option, index) {
+        var pressed = area === option.area && (rooms == null || rooms === option.rooms);
+        var details = [floorText(option), option.deals === 1 ? "עסקה אחת" : option.deals + " עסקאות", "אחרונה ב־" + option.last_date.slice(0, 4)].filter(Boolean).join(" · ");
+        return '<button type="button" data-address-option="' + index + '" aria-pressed="' + pressed + '">' +
+          escapeHtml(roomsText(option.rooms) + " · " + plain(option.area) + " מ״ר") + "<small>" + escapeHtml(details) + "</small></button>";
+      }).join("") + "</div>";
+  }
+
+  function applyOption(option) {
+    byId("valuation-area").value = option.area;
+    byId("valuation-rooms").value = option.rooms == null ? "" : option.rooms;
+    byId("valuation-kind").value = option.kind || "apartment";
+    renderAddressOptions();
+  }
+
   function render() {
     byId("valuation-result").hidden = false;
     renderSummary();
@@ -135,6 +196,14 @@
   }
 
   async function run() {
+    state.autoNote = "";
+    if (!numberValue("valuation-area")) {
+      var found = await loadAddressOptions();
+      if (found && found.options.length) {
+        applyOption(found.options[0]);
+        state.autoNote = "השטח והחדרים נלקחו מהדירה השכיחה בכתובת. אפשר לבחור דירה אחרת מהרשימה.";
+      }
+    }
     var payload = {
       city: byId("valuation-city").value,
       address: byId("valuation-address").value.trim(),
@@ -153,7 +222,7 @@
       }
     };
     if (!payload.city) { setState("יש לבחור יישוב.", "warning"); return; }
-    if (!payload.area) { setState("יש להזין את שטח הנכס במ״ר.", "warning"); byId("valuation-area").focus(); return; }
+    if (!payload.area) { setState("יש להזין את שטח הדירה במ״ר, או כתובת עם מספר בית שיש בה עסקאות.", "warning"); byId("valuation-area").focus(); return; }
     var button = byId("run-valuation");
     button.disabled = true;
     setState("מחשב הערכה…", "loading");
@@ -187,6 +256,19 @@
       byId(id).addEventListener("keydown", function (event) { if (event.key === "Enter") run(); });
     });
     byId("valuation-options").addEventListener("change", function () { if (state.data) run(); });
+    var scheduleOptions = function () {
+      clearTimeout(state.addressTimer);
+      state.addressTimer = setTimeout(loadAddressOptions, 600);
+    };
+    byId("valuation-address").addEventListener("input", scheduleOptions);
+    byId("valuation-city").addEventListener("change", scheduleOptions);
+    ["valuation-area", "valuation-rooms"].forEach(function (id) { byId(id).addEventListener("input", renderAddressOptions); });
+    byId("valuation-address-options").addEventListener("click", function (event) {
+      var button = event.target.closest("[data-address-option]");
+      if (!button || !state.addressOptions) return;
+      applyOption(state.addressOptions.options[Number(button.getAttribute("data-address-option"))]);
+      run();
+    });
     byId("valuation-table").addEventListener("change", function (event) {
       var id = event.target.getAttribute("data-valuation-id");
       if (!id || !state.data) return;

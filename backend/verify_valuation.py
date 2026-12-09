@@ -5,7 +5,7 @@ import pandas as pd
 
 from .config import Config
 from .services.data_store import DataStore
-from .services.valuation import ValuationError, build_valuation_response, weighted_quantile
+from .services.valuation import ValuationError, build_address_options, build_valuation_response, weighted_quantile
 
 
 def main():
@@ -23,6 +23,11 @@ def main():
         raise AssertionError("tiny area should be rejected")
     except ValuationError:
         pass
+    options = build_address_options(store, {"city": "tel_aviv_yafo", "address": "בזל 11"})
+    assert options["options"] and options["options"][0]["area"] == 68, options
+    small = build_valuation_response(store, {"city": "tel_aviv_yafo", "address": "בזל 11", "area": 46, "rooms": 2.5})
+    assert all(tier["level"] < 4 for tier in small["tiers"]), small["tiers"]
+    assert build_address_options(store, {"city": "ashdod", "address": "אין כזה 3"})["options"] == []
     print("Valuation checks passed:", estimate, result["confidence"]["label"])
 
 
