@@ -4945,6 +4945,8 @@
     if (state.restoringView) return;
     if (state.cityFilterOptionsTimer) window.clearTimeout(state.cityFilterOptionsTimer);
     if (!selectedValues(byId("city-comparison-select")).length) return;
+    // Twenty cities are a heavy request; send it only once the City Comparison tab is open.
+    if (document.body.dataset.activeTab !== "city") return;
     state.cityFilterOptionsTimer = window.setTimeout(loadCityFilterOptions, 450);
   }
 
