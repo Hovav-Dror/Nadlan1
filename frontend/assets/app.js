@@ -865,9 +865,12 @@
     var cityOptions = (meta.cities || []).map(function (city) {
       return { value: city.id, label: city.name };
     });
-    setOptions(byId("city-select"), cityOptions, false);
+    var groupedCityOptions = majorCityFirstOptions(meta.cities || []);
+    setOptions(byId("city-select"), groupedCityOptions, false);
     setOptions(byId("city-comparison-select"), cityOptions, true);
-    setOptions(byId("gush-city-select"), cityOptions, false);
+    setOptions(byId("gush-city-select"), groupedCityOptions, false);
+    attachCitySearch(byId("city-select"), meta.cities || []);
+    attachCitySearch(byId("gush-city-select"), meta.cities || []);
 
     // The 20 largest settlements by deals; the full list holds every settlement.
     var defaultCityIds = (meta.cities || []).slice().sort(function (a, b) { return (b.rows || 0) - (a.rows || 0); })
@@ -2262,7 +2265,8 @@
       "החיפוש בשני המקורות, כולל מכירות חלקיות, ללא מסנני הניתוח. כתובת וקומה שהושלמו לפי מזהה נכס מסומנות כפרטי ייחוס." :
       "החיפוש במאגר מידע לעם — התמנון, ללא מסנני הניתוח. נתוני רשות המסים החדשים אינם פעילים בגרסה זו.";
     byId("open-address-search").hidden=false;
-    setOptions(byId("address-lookup-city"), state.meta.cities.map(function (city) { return {value:city.id, label:city.name}; }), false);
+    setOptions(byId("address-lookup-city"), majorCityFirstOptions(state.meta.cities), false);
+    attachCitySearch(byId("address-lookup-city"), state.meta.cities);
     byId("address-lookup-city").value = byId("city-select").value;
     // This is a search region, not an address submission form. Keep Enter support
     // without triggering a native form submission that can prompt address saving.
@@ -4484,13 +4488,93 @@
       blank.textContent = translateUiText("Choose...");
       select.appendChild(blank);
     }
+    var groups = {};
     options.forEach(function (option) {
       var el = document.createElement("option");
       el.value = option.value;
       el.textContent = option.label;
       if (option.searchText) el.dataset.searchText = option.searchText;
       if (hasHebrew(option.label)) el.className = "rtl-text";
-      select.appendChild(el);
+      var parent = select;
+      if (option.group) {
+        if (!groups[option.group]) {
+          groups[option.group] = document.createElement("optgroup");
+          groups[option.group].label = option.group;
+          select.appendChild(groups[option.group]);
+        }
+        parent = groups[option.group];
+      }
+      parent.appendChild(el);
+    });
+  }
+
+  var MAJOR_CITY_COUNT = 20;
+
+  // The largest settlements by deals first, then every other settlement A–Z.
+  function majorCityFirstOptions(cities) {
+    var major = cities.slice().sort(function (a, b) { return (b.rows || 0) - (a.rows || 0); }).slice(0, MAJOR_CITY_COUNT);
+    var majorIds = {};
+    major.forEach(function (city) { majorIds[city.id] = true; });
+    var byName = function (a, b) { return String(a.name).localeCompare(String(b.name), "he"); };
+    var toOption = function (group) { return function (city) { return { value: city.id, label: city.name, group: group }; }; };
+    if (cities.length <= MAJOR_CITY_COUNT) return cities.slice().sort(byName).map(toOption(""));
+    return major.sort(byName).map(toOption("ערים מרכזיות"))
+      .concat(cities.filter(function (city) { return !majorIds[city.id]; }).sort(byName).map(toOption("שאר היישובים")));
+  }
+
+  function normalizeCityName(value) {
+    return String(value || "").replace(/[\s\-־'"״׳*]+/g, "").toLowerCase();
+  }
+
+  // A type-to-search field above a city <select>; picking a name sets the select.
+  function attachCitySearch(select, cities) {
+    if (!select || cities.length <= MAJOR_CITY_COUNT) return;
+    var anchor = select.closest(".select-row") || select;
+    var listId = select.id + "-search-list";
+    var input = document.querySelector('input[list="' + listId + '"]');
+    if (!input) {
+      input = document.createElement("input");
+      input.type = "search";
+      input.className = "city-search-input rtl-text";
+      input.autocomplete = "off";
+      input.placeholder = "הקלידו שם יישוב";
+      input.setAttribute("aria-label", "חיפוש יישוב");
+      input.setAttribute("list", listId);
+      anchor.parentNode.insertBefore(input, anchor);
+      var datalist = document.createElement("datalist");
+      datalist.id = listId;
+      anchor.parentNode.insertBefore(datalist, anchor);
+      var choose = function (strict) {
+        var query = normalizeCityName(input.value);
+        if (!query) return;
+        var options = Array.prototype.filter.call(select.options, function (option) { return option.value; });
+        var match = options.filter(function (option) { return normalizeCityName(option.textContent) === query; });
+        if (!match.length && !strict) {
+          match = options.filter(function (option) { return normalizeCityName(option.textContent).indexOf(query) === 0; });
+          if (match.length !== 1) match = options.filter(function (option) { return normalizeCityName(option.textContent).indexOf(query) >= 0; });
+        }
+        if (match.length !== 1 && !(match.length && strict)) return;
+        input.value = "";
+        if (select.value !== match[0].value) {
+          select.value = match[0].value;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      };
+      // A pick from the suggestion list arrives as a replacement, not as typing.
+      input.addEventListener("input", function (event) {
+        if (!event.inputType || event.inputType === "insertReplacementText") choose(true);
+      });
+      input.addEventListener("change", function () { choose(false); });
+      input.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") { event.preventDefault(); choose(false); }
+      });
+    }
+    var list = document.getElementById(listId);
+    list.innerHTML = "";
+    cities.slice().sort(function (a, b) { return (b.rows || 0) - (a.rows || 0); }).forEach(function (city) {
+      var option = document.createElement("option");
+      option.value = city.name;
+      list.appendChild(option);
     });
   }
 

@@ -2567,3 +2567,8 @@ input[aria-invalid="true"] { border-color: #a12525; outline-color: #a12525; }
   #mobile-run-analysis { flex: 1; min-height: 44px; }
   input { scroll-margin-bottom: 140px; }
 }
+
+.city-search-input {
+  width: 100%;
+  margin-bottom: 6px;
+}
