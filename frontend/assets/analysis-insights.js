@@ -30,12 +30,13 @@
     if (mode === "trend") return "חציון שנתי וטווח 50% האמצעיים. סימון חלול: פחות מ־" + (insights && insights.min_year_prices || 10) + " עסקאות עם מחיר תקין. פער בקו: אין מחירים זמינים. שינוי בתמהיל הנכסים עשוי לשנות את החציון; זו אינה תשואת דירה או רווח לאחר הוצאות.";
     if (mode === "volume") return "כל העסקאות אחרי סינון, כולל עסקאות ללא ערך למדד המחיר. אפס מציין שאין רשומות בבחירה; אין בכך הוכחה שלא היו עסקאות בשוק.";
     if (mode === "adjusted") return "כמה עלתה דירה דומה? מודל שמנטרל שינויים בשטח, חדרים, קומה, גיל הבניין וסוג הנכס בין השנים. קו מקווקו: חציון מחיר למ\"ר בלי תיקון. השוואה בין השניים מראה כמה מהשינוי נובע מהתמהיל. המדד אינו תלוי במדד המחיר שנבחר ואינו מתואם לאינפלציה.";
+    if (mode === "repeat") return "כמה עלה מחירה של אותה דירה? המדד משווה כל דירה שנמכרה פעמיים או יותר למכירה הקודמת שלה, כך ששינוי בסוג הדירות הנמכרות לא משפיע עליו. נכללות רק מכירות מלאות בהפרש של חצי שנה לפחות, כששטח, חדרים ושנת בנייה לא השתנו. קו מקווקו: המדד המתוקן לתמהיל, באותה שנת בסיס. המדד אינו מתואם לאינפלציה ואינו מנטרל שיפוצים.";
     if (mode === "segments") return "מחיר למ\"ר: בכמה אחוזים דירות מכל קבוצה יקרות או זולות מעסקה טיפוסית באותה שנה. ההשוואה בתוך כל שנה מונעת ממועד המכירה להיראות כמו השפעה של המאפיין. תכונות אחרות לא מנוטרלות: למשל, קומות גבוהות נמצאות לרוב בבניינים חדשים.";
     if (mode === "distribution") return "כמה עסקאות נמצאות בכל טווח מחיר? כל הערכים התקינים בכל השנים שנבחרו, ללא דגימה וללא התאמה לאינפלציה. כל עמודה כוללת את הגבול התחתון; האחרונה כוללת גם את העליון.";
     return "כל נקודה היא עסקה. לחצו עליה לפתיחת הפרטים וההיסטוריה. צבע, צורה, גודל, פיצול וקווי השוואה חלים על תצוגה זו.";
   }
 
-  var SEGMENT_TITLES = {rooms: "חדרים", floor: "קומה", age: "גיל הבניין בעת העסקה", area: "שטח (מ\"ר)", type: "סוג נכס"};
+  var SEGMENT_TITLES = {rooms: "חדרים", floor: "קומה", age: "גיל הבניין בעת העסקה", area: "שטח (מ\"ר)", type: "סוג נכס", socio: "אשכול חברתי־כלכלי של האזור"};
 
   function signedPercent(value) {
     return value == null ? "—" : (value > 0 ? "+" : "") + number(value) + "%";
@@ -143,8 +144,70 @@
     };
   }
 
+  function repeatSpec(insights, options) {
+    var index = insights.repeat_sales_index || {};
+    var known = index.years || [];
+    var byYear = {};
+    known.forEach(function (r) { byYear[r.year] = r; });
+    var rows = [];
+    if (known.length) for (var y = known[0].year; y <= known[known.length - 1].year; y += 1) rows.push(byYear[y] || {year: y});
+    var years = rows.map(function (r) { return r.year; });
+    var partial = function (r) { return r.year >= options.partialYear; };
+    // The mix-adjusted index, rebased to the same base year, for comparison.
+    var hedonic = {};
+    ((insights.adjusted_index || {}).years || []).forEach(function (r) { hedonic[r.year] = r.adjusted; });
+    var rebase = hedonic[index.base_year];
+    var compare = rows.map(function (r) { return rebase && hedonic[r.year] != null ? Math.round(1000 * hedonic[r.year] / rebase) / 10 : null; });
+    var layout = baseLayout("מדד מכירות חוזרות של אותה דירה (" + (index.base_year || "") + " = 100)", "שנת עסקה", "מדד (" + (index.base_year || "בסיס") + " = 100)");
+    layout.xaxis.tickformat = "d";
+    var hover = rows.map(function (r, i) {
+      if (r.index == null) return r.year + "<br>מעט מדי מכירות חוזרות";
+      return r.year + (partial(r) ? " · שנה חלקית" : "") + "<br>מדד: " + number(r.index) +
+        (r.low != null ? " (95%: " + number(r.low) + "–" + number(r.high) + ")" : " · שנת בסיס") +
+        (compare[i] != null ? "<br>מתוקן לתמהיל: " + number(compare[i]) : "") + "<br>" + number(r.pairs) + " זוגות מכירה";
+    });
+    var band = rows.filter(function (r) { return r.index != null; });
+    var traces = [
+      {type: "scatter", mode: "lines", name: "טווח סביר (95%)", x: band.map(function (r) { return r.year; }).concat(band.map(function (r) { return r.year; }).reverse()),
+        y: band.map(function (r) { return r.low == null ? r.index : r.low; }).concat(band.map(function (r) { return r.high == null ? r.index : r.high; }).reverse()),
+        fill: "toself", fillcolor: "rgba(24,108,114,0.14)", line: {width: 0}, hoverinfo: "skip", legendrank: 3},
+      {type: "scatter", mode: "lines", name: "מתוקן לתמהיל", x: years, y: compare,
+        line: {color: "#8a8f98", width: 2, dash: "dash"}, connectgaps: false, hoverinfo: "skip", legendrank: 2},
+      {type: "scatter", mode: "lines+markers", name: "מכירות חוזרות", x: years, y: rows.map(function (r) { return r.index == null ? null : r.index; }),
+        text: hover, hovertemplate: "%{text}<extra></extra>", connectgaps: false, legendrank: 1,
+        line: {color: "#186c72", width: 3}, marker: {size: 8, color: rows.map(function (r) { return partial(r) ? "#b7791f" : "#186c72"; })}}
+    ];
+    var complete = band.filter(function (r) { return !partial(r); });
+    var first = complete[0];
+    var last = complete[complete.length - 1];
+    var note = "";
+    if (index.pairs) {
+      note = number(index.pairs) + " זוגות מכירה של " + number(index.apartments) + " דירות; זמן החזקה חציוני " + number(index.median_hold_years) + " שנים. ";
+    }
+    if (first && last && last.year > first.year) {
+      var span = last.year - first.year;
+      note += "בין " + first.year + " ל־" + last.year + ": " + changeText(last.index - first.index) +
+        " (" + changeText(100 * (Math.pow(last.index / first.index, 1 / span) - 1)) + " בממוצע לשנה). ";
+    }
+    var left = (index.busy_units || 0) + (index.attribute_mismatch || 0) + (index.short_hold || 0) + (index.excluded_outliers || 0);
+    if (left) note += "לא נכללו: " + number(index.busy_units) + " מזהי נכס עם יותר מדי מכירות, " + number(index.attribute_mismatch) +
+      " זוגות שמאפייני הדירה בהם השתנו, " + number(index.short_hold) + " מכירות חוזרות תוך פחות מחצי שנה ו־" + number(index.excluded_outliers) + " זוגות חריגים מאוד. ";
+    return {
+      traces: traces, layout: layout,
+      headers: ["שנה", "זוגות מכירה", "מדד", "טווח 95%", "מתוקן לתמהיל"],
+      rows: rows.map(function (r, i) {
+        return [String(r.year) + (partial(r) ? "*" : ""), number(r.pairs), r.index == null ? "מעט מדי מכירות" : number(r.index),
+          r.low == null ? (r.index == null ? "—" : "בסיס") : number(r.low) + " – " + number(r.high), number(compare[i])];
+      }),
+      partial: rows.some(partial),
+      hasData: band.length > 1,
+      note: note
+    };
+  }
+
   function chartSpec(data, mode, options) {
     var insights = data.insights;
+    if (mode === "repeat") return repeatSpec(insights, options);
     if (mode === "segments") return segmentSpec(insights, options);
     if (mode === "adjusted") return adjustedSpec(insights, options);
     var unit = options.unit;

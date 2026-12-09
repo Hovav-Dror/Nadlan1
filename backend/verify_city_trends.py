@@ -34,7 +34,7 @@ class Store:
     def list_cities(self):
         return [{"id": "A", "name": "עיר אלף"}, {"id": "B", "name": "עיר בית"}]
 
-    def load_cities(self, cities):
+    def load_cities(self, cities, exclude_columns=()):
         return pd.DataFrame([{"city": city, "deal year": year, "price_millions": value, "area": 100, "rooms": 4}
             for city in ["עיר אלף", "עיר בית"] for year, value, count in [(2019, .1, 1), (2020, 1, 3), (2022, 2, 3), (2027, 100, 3)] for _ in range(count)])
 

@@ -185,13 +185,17 @@ class DataStore:
             "fetched_at": record.get("fetched_at") if isinstance(record, Mapping) else None,
         }
 
-    def load_gush_polygons(self) -> Dict[str, Any]:
+    def load_gush_polygons(self, gush_ids: Optional[Iterable[Any]] = None) -> Dict[str, Any]:
+        """Gush polygons as GeoJSON. A Parquet layer is read only for the requested gushes."""
+        manifest = self.load_manifest()
+        metadata = manifest.get("metadata", {})
+        record = metadata.get("gush_polygons") if isinstance(metadata, Mapping) else None
+        file_name = record.get("file") if isinstance(record, Mapping) else "metadata/gush_polygons.geojson"
+        path = self.data_dir / file_name
+        if path.suffix == ".parquet":
+            return self._read_gush_polygon_parquet(path, record, gush_ids)
+
         def load() -> Dict[str, Any]:
-            manifest = self.load_manifest()
-            metadata = manifest.get("metadata", {})
-            record = metadata.get("gush_polygons") if isinstance(metadata, Mapping) else None
-            file_name = record.get("file") if isinstance(record, Mapping) else "metadata/gush_polygons.geojson"
-            path = self.data_dir / file_name
             try:
                 with path.open("r", encoding="utf-8") as handle:
                     payload = json.load(handle)
@@ -207,6 +211,25 @@ class DataStore:
 
         return self.metadata_cache.get_or_set("gush_polygons", load)
 
+    def _read_gush_polygon_parquet(self, path: Path, record: Any, gush_ids: Optional[Iterable[Any]]) -> Dict[str, Any]:
+        import pyarrow.parquet as pq
+
+        requested = sorted(g for g in _normalize_gush_set(gush_ids or []) if isinstance(g, int))
+        source = record.get("source") if isinstance(record, Mapping) else None
+        if not requested:
+            return {"type": "FeatureCollection", "features": [], "source": source}
+        try:
+            # Row groups are sorted by gush, so the filter reads only the blocks it needs.
+            table = pq.read_table(path, filters=[("gush", "in", requested)])
+        except (OSError, ValueError) as exc:
+            raise DataStoreError("Cached Gush polygons could not be loaded.") from exc
+        features = []
+        for gush, properties, geometry in zip(*(table.column(c).to_pylist() for c in ("gush", "properties", "geometry"))):
+            props = json.loads(properties)
+            props["FID"] = "{}-{}-{}".format(gush, props.get("GUSH_SUFFI") or 0, props.get("SUB_GUSH_I") or 0)
+            features.append({"type": "Feature", "properties": props, "geometry": json.loads(geometry)})
+        return {"type": "FeatureCollection", "features": features, "source": source}
+
     def list_cities(self) -> List[Dict[str, Any]]:
         return self._city_choices(self.load_manifest())
 
@@ -219,15 +242,46 @@ class DataStore:
 
         return self.city_cache.get_or_set(key, load)
 
-    def load_cities(self, cities: Sequence[str]) -> pd.DataFrame:
+    def load_cities(self, cities: Sequence[str], exclude_columns: Sequence[str] = ()) -> pd.DataFrame:
+        """Selected cities in one frame.
+
+        ``exclude_columns`` is for many-city requests that never show single deals: a
+        city already in the cache is projected, any other city is read without those
+        columns and not cached, so twenty cities never sit in memory whole.
+        """
         city_records = self._resolve_unique_cities(cities)
         if not city_records:
             raise DataStoreError("At least one city is required.")
 
+        if exclude_columns and len(city_records) > 1:
+            frames = [self._projected_city(record, set(exclude_columns)) for record in city_records]
+            return pd.concat(frames, ignore_index=True, copy=False)
         frames = [self.load_city(record["id"]) for record in city_records]
         if len(frames) == 1:
             return frames[0].copy()
         return pd.concat(frames, ignore_index=True, copy=False)
+
+    def iter_city_frames(self, cities: Sequence[str], exclude_columns: Sequence[str] = ()):
+        """Yield the selected cities one at a time, without the excluded columns."""
+        excluded = set(exclude_columns)
+        for record in self._resolve_unique_cities(cities):
+            yield self._projected_city(record, excluded)
+
+    def _projected_city(self, record: Dict[str, Any], excluded: set) -> pd.DataFrame:
+        cached = self.city_cache.peek(("city", record["id"]))
+        if cached is not None:
+            return cached.drop(columns=[c for c in cached.columns if c in excluded])
+        import pyarrow.parquet as pq
+
+        path = self.data_dir / "cities" / record["file"]
+        try:
+            names = pq.read_schema(path).names
+        except (OSError, ValueError) as exc:
+            raise DataStoreError("City data could not be loaded.") from exc
+        frame = _read_city_frame(path, [c for c in names if c not in excluded])
+        if "city" in frame.columns:
+            frame["city"] = frame["city"].fillna(record["name"])
+        return _compact_strings(frame)
 
     def cities_for_gushes(self, gush_ids: Iterable[Any]) -> List[Dict[str, Any]]:
         requested = _normalize_gush_set(gush_ids)
@@ -333,7 +387,7 @@ class DataStore:
             return []
 
         grouped = (
-            matches.groupby(["city", "street"], dropna=True)["Gush"]
+            matches.groupby(["city", "street"], dropna=True, observed=True)["Gush"]
             .apply(lambda values: sorted(g for g in {_normalize_gush_id(value) for value in values} if g is not None))
             .reset_index()
         )
@@ -386,12 +440,11 @@ class DataStore:
 
     def _read_city_parquet(self, city_record: Dict[str, Any]) -> pd.DataFrame:
         path = self.data_dir / "cities" / city_record["file"]
-        frame = self._read_parquet(path, "City data could not be loaded.")
+        frame = _read_city_frame(path)
         expected_city = city_record["name"]
         if "city" in frame.columns:
-            frame = frame.copy()
             frame["city"] = frame["city"].fillna(expected_city)
-        frame = frame.copy()
+        frame = _compact_strings(frame)
         frame["_record_id"] = (frame["source_id"].astype(str) if "source_id" in frame.columns
                                else [f"legacy:{expected_city}:{i}" for i in range(len(frame))])
         return frame
@@ -475,6 +528,38 @@ class DataStore:
                 "streets": [],
             },
         }
+
+
+def _read_city_frame(path: Path, columns: Optional[List[str]] = None) -> pd.DataFrame:
+    """Read text straight into Arrow-backed strings; Python strings would need ~3x the memory."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    arrow_strings = {pa.string(): pd.StringDtype("pyarrow"), pa.large_string(): pd.StringDtype("pyarrow")}
+    try:
+        return pq.read_table(path, columns=columns).to_pandas(types_mapper=arrow_strings.get, self_destruct=True)
+    except FileNotFoundError as exc:
+        raise DataStoreError("City data could not be loaded.") from exc
+    except (OSError, ValueError, ImportError) as exc:
+        raise DataStoreError("City data could not be loaded.") from exc
+
+
+# Text columns with few distinct values per city. As categories they take a fraction
+# of the memory and every filtered copy of them is cheap. Unique keys stay text.
+CATEGORY_COLUMNS = ("city", "street", "FULLADRESS", "apt type", "New_Project", "story", "location_basis",
+                    "legacy_match", "stat_area_basis", "settlement_code", "quality_flags", "scraped_at",
+                    "verified_street", "verified_FULLADRESS")
+
+
+def _compact_strings(frame: pd.DataFrame) -> pd.DataFrame:
+    """Repetitive text as categories, other pandas strings in Arrow (a third of Python strings' memory)."""
+    for column in frame.columns:
+        dtype = frame[column].dtype
+        if column in CATEGORY_COLUMNS and (isinstance(dtype, pd.StringDtype) or dtype == object):
+            frame[column] = frame[column].astype("category")
+        elif isinstance(dtype, pd.StringDtype) and dtype.storage == "python":
+            frame[column] = frame[column].astype("string[pyarrow]")
+    return frame
 
 
 def _filter_known(candidates: List[str], required_columns: List[str]) -> List[str]:

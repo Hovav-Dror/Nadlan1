@@ -302,7 +302,7 @@ def _summary_by(df: pd.DataFrame, group_columns: List[str], statistic: str) -> p
     working["price_per_room"] = price_used(working, PRICE_TYPE_ROOM)
     agg = "mean" if statistic == "mean" else "median"
     return (
-        working.groupby(group_columns, dropna=False)
+        working.groupby(group_columns, dropna=False, observed=True)
         .agg(
             n_deals=("price_millions", "size"),
             price_millions=("price_millions", agg),
@@ -479,7 +479,7 @@ def _yearly_selected_values(df: pd.DataFrame, y_variable: str, statistic: str) -
         working["PriceUsed"] = pd.to_numeric(working.get("price_millions"), errors="coerce")
     return (
         working.dropna(subset=["deal year", "PriceUsed"])
-        .groupby("deal year", dropna=True)["PriceUsed"]
+        .groupby("deal year", dropna=True, observed=True)["PriceUsed"]
         .agg("mean" if statistic == "mean" else "median")
         .reset_index()
     )

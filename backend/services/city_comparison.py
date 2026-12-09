@@ -21,6 +21,14 @@ from .data_store import DataStore
 
 
 MAX_SELECTED_CITIES = 20
+# All that the city/year summary, its outlier trimming and the S&P overlay read.
+SUMMARY_COLUMNS = ("city", "deal year", "price_millions", "area", "rooms")
+# Per-deal text the city/year summary never reads; leaving it out of a 20-city load
+# is most of that request's memory.
+SUMMARY_UNUSED_COLUMNS = ("source_id", "scraped_at", "settlement_code", "quality_flags", "verified_street",
+                          "verified_FULLADRESS", "verified_floor", "location_reference_id", "legacy_match",
+                          "story", "stat_area_basis", "GUSH", "declared_amount", "legacy_record_id",
+                          "source_file", "source", "source_version")
 LOCATION_FILTER_KEYS = {"cities", "city"}
 
 
@@ -35,10 +43,8 @@ def build_city_comparison_summary_response(data_store: DataStore, payload: Optio
     warnings: List[str] = []
 
     selection = resolve_city_comparison_selection(data_store, request_payload)
-    city_frame = data_store.load_cities([city["id"] for city in selection["cities"]])
-    raw_rows = int(len(city_frame))
-
-    filtered = apply_transaction_filters(city_frame, _non_location_filters(request_payload.get("filters")))
+    filtered, raw_rows = _filtered_summary_deals(data_store, [city["id"] for city in selection["cities"]],
+                                                 _non_location_filters(request_payload.get("filters")))
     filtered_rows = int(len(filtered))
 
     if _remove_price_outliers(request_payload):
@@ -131,12 +137,32 @@ def build_city_comparison_raw_response(data_store: DataStore, payload: Optional[
     )
 
 
+def _filtered_summary_deals(data_store: DataStore, city_ids: Sequence[str], filters: Mapping[str, Any]) -> tuple[pd.DataFrame, int]:
+    """Filter city by city and keep only the columns the summary computes from.
+
+    Twenty large cities hold about 1.5 million deals; loaded together with every
+    column they need several times the small server's free memory.
+    """
+    frames = getattr(data_store, "iter_city_frames", None)
+    source = frames(city_ids, SUMMARY_UNUSED_COLUMNS) if frames else [data_store.load_cities(city_ids)]
+    kept: List[pd.DataFrame] = []
+    raw_rows = 0
+    for frame in source:
+        raw_rows += len(frame)
+        selected = apply_transaction_filters(frame, filters)
+        kept.append(selected[[column for column in SUMMARY_COLUMNS if column in selected.columns]])
+        del frame, selected
+    filtered = pd.concat(kept, ignore_index=True) if kept else pd.DataFrame(columns=list(SUMMARY_COLUMNS))
+    return filtered, int(raw_rows)
+
+
 def resolve_city_comparison_selection(data_store: DataStore, payload: Mapping[str, Any]) -> Dict[str, Any]:
     requested_cities = _selected_cities(payload)
     city_choices = data_store.list_cities()
 
     if not requested_cities:
-        cities = city_choices
+        # With every settlement available, "all" would load the whole country at once.
+        cities = sorted(city_choices, key=lambda city: -(city.get("rows") or 0))[:MAX_SELECTED_CITIES]
     else:
         cities = [_resolve_city_choice(city_choices, city) for city in requested_cities]
         cities = _unique_city_choices(cities)
@@ -434,7 +460,7 @@ def _summary_by_city_year(df: pd.DataFrame, statistic: str) -> pd.DataFrame:
     working["price_per_room"] = price_used(working, PRICE_TYPE_ROOM)
     aggregator = "mean" if statistic == "mean" else "median"
     return (
-        working.groupby(["city", "deal year"], dropna=False)
+        working.groupby(["city", "deal year"], dropna=False, observed=True)
         .agg(
             n_deals=("price_millions", "size"),
             price_millions=("price_millions", aggregator),
@@ -500,7 +526,7 @@ def _yearly_selected_values(df: pd.DataFrame, y_variable: str, statistic: str) -
         working["PriceUsed"] = price_used(working, PRICE_TYPE_PRICE)
     return (
         working.dropna(subset=["deal year", "PriceUsed"])
-        .groupby("deal year", dropna=True)["PriceUsed"]
+        .groupby("deal year", dropna=True, observed=True)["PriceUsed"]
         .agg("mean" if statistic == "mean" else "median")
         .reset_index()
     )

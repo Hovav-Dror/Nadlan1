@@ -32,6 +32,12 @@ class TTLCache:
             self._evict_locked(now)
         return value
 
+    def peek(self, key: Hashable) -> Any:
+        """The live value for key, or None, without loading or reordering anything."""
+        with self._lock:
+            expires_at, value = self._items.get(key, (0, None))
+            return value if expires_at > time.monotonic() else None
+
     def clear(self) -> None:
         with self._lock:
             self._items.clear()

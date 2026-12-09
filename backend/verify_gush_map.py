@@ -17,7 +17,7 @@ class Store:
     def gushes_for_city(self, city):
         return [{"id": gush, "city": "Alpha", "label": str(gush)} for gush in [1, 2, 3]]
 
-    def load_gush_polygons(self):
+    def load_gush_polygons(self, gush_ids=None):
         return {"features": [feature(1, "Alpha", "local"), feature(1, "Beta", "other"),
                              feature(2, None, "unlabelled"), feature(3, "Beta", "mismatch"),
                              feature(4, "Beta", "explicit"), feature(5, "Beta", "unrequested")]}

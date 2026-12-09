@@ -7,7 +7,8 @@ import pandas as pd
 from backend.services.analysis_deals import build_analysis_deals_response
 import numpy as np
 
-from backend.services.analysis_insights import build_adjusted_index, build_analysis_insights, build_segment_breakdown
+from backend.services.analysis_insights import (build_adjusted_index, build_analysis_insights, build_repeat_sales_index,
+                                                build_segment_breakdown)
 from backend.services.calculations import apply_common_filters, price_used
 
 
@@ -15,7 +16,7 @@ class Store:
     def __init__(self, frame):
         self.frame = frame
 
-    def load_cities(self, cities):
+    def load_cities(self, cities, exclude_columns=()):
         return self.frame.copy()
 
 
@@ -169,6 +170,38 @@ class AnalysisInsightsTests(unittest.TestCase):
         self.assertIsNone(rooms["לא ידוע"]["premium_pct"])
         self.assertAlmostEqual(rooms["5–5.5"]["premium_pct"] - rooms["3–3.5"]["premium_pct"], 20.0, delta=1)
         self.assertEqual(sum(row["deals"] for row in segments["dimensions"]["type"]), len(rows))
+
+
+    def test_repeat_sales_index_recovers_growth(self):
+        # Every apartment gains exactly 10% a year, with noise. Pairs are cheap units
+        # early and expensive ones late, which a raw median would misread.
+        rng = np.random.default_rng(3)
+        rows = []
+        for unit in range(400):
+            base = rng.uniform(0.8, 3.0)
+            years = sorted(rng.choice(np.arange(2010, 2021), size=rng.integers(2, 4), replace=False))
+            for year in years:
+                rows.append({"GUSH": f"100-{unit}-1", "date": pd.Timestamp(f"{year}-06-01"), "sale_portion": 1.0,
+                             "price_millions": base * 1.1 ** (year - 2010) * rng.lognormal(0, 0.03),
+                             "area": 80.0, "rooms": 3.0, "build_year": 1990.0})
+        # A key with many sales and a pair whose area changed must not enter the model.
+        rows += [{"GUSH": "200-1-1", "date": pd.Timestamp(f"{y}-01-01"), "sale_portion": 1.0, "price_millions": 9.0,
+                  "area": 80.0, "rooms": 3.0, "build_year": 1990.0} for y in range(2010, 2018)]
+        rows += [{"GUSH": "300-1-1", "date": pd.Timestamp("2011-01-01"), "sale_portion": 1.0, "price_millions": 1.0, "area": 60.0},
+                 {"GUSH": "300-1-1", "date": pd.Timestamp("2015-01-01"), "sale_portion": 1.0, "price_millions": 5.0, "area": 160.0}]
+        index = build_repeat_sales_index(pd.DataFrame(rows))
+        self.assertEqual(index["base_year"], 2010)
+        by_year = {row["year"]: row["index"] for row in index["years"]}
+        self.assertAlmostEqual(by_year[2020], 100 * 1.1 ** 10, delta=4)
+        self.assertAlmostEqual(by_year[2015], 100 * 1.1 ** 5, delta=3)
+        self.assertEqual(index["busy_units"], 1)
+        self.assertEqual(index["attribute_mismatch"], 1)
+
+    def test_repeat_sales_index_needs_pairs(self):
+        frame = pd.DataFrame({"GUSH": ["1-1-1", "1-1-2"], "date": pd.to_datetime(["2020-01-01", "2021-01-01"]),
+                              "price_millions": [1.0, 2.0], "sale_portion": [1.0, 1.0]})
+        self.assertEqual(build_repeat_sales_index(frame)["reason"], "insufficient")
+        self.assertEqual(build_repeat_sales_index(pd.DataFrame({"PriceUsed": []}))["reason"], "insufficient")
 
 
 if __name__ == "__main__":

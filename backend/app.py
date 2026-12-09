@@ -62,7 +62,28 @@ def create_app(config_object: Optional[type] = None) -> Flask:
 
     register_routes(app)
     register_error_handlers(app)
+    _release_memory_after_requests(app)
     return app
+
+
+def _release_memory_after_requests(app: Flask) -> None:
+    """On glibc, return freed heap pages to the system after each request.
+
+    pandas frees large temporary frames, but glibc keeps the pages, so the worker's
+    resident memory only grows. malloc_trim gives them back (Linux only).
+    """
+    try:
+        import ctypes
+        import ctypes.util
+
+        libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6")
+        trim = libc.malloc_trim
+    except (OSError, AttributeError):
+        return
+
+    @app.teardown_request
+    def _trim(_exc):
+        trim(0)
 
 
 def register_routes(app: Flask) -> None:
