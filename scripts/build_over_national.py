@@ -223,6 +223,42 @@ def enrich_govmap(df: pd.DataFrame, exact, unit, unit_floor, parcel) -> pd.DataF
     return df
 
 
+def street_key(name: str) -> str:
+    """Spelling-blind key: the same words in any order, ignoring quotes and hyphens."""
+    return ' '.join(sorted(re.sub(r'[-־–"\'׳״]', ' ', name).split()))
+
+
+def unify_street_spellings(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """One spelling per street within a city.
+
+    Legacy rows write a street surname first ("בויאר אברהם") and GovMap rows first
+    name first ("אברהם בויאר"), so one street showed up twice. Every spelling with
+    the same words becomes the one most deals use; the address prefix follows.
+    """
+    streets = df.street.dropna().astype(str)
+    if streets.empty:
+        return df, {}
+    # value_counts is sorted by count (ties by first seen), so the first spelling per key wins.
+    canonical: dict[str, str] = {}
+    rename: dict[str, str] = {}
+    for spelling in streets.value_counts().index:
+        winner = canonical.setdefault(street_key(spelling), spelling)
+        if winner != spelling:
+            rename[spelling] = winner
+    if not rename:
+        return df, {}
+    old = df.street.astype('object')
+    mask = old.isin(list(rename))
+    df['street'] = old
+    df.loc[mask, 'street'] = old[mask].map(rename)
+    addr = df.FULLADRESS.astype('object')
+    fixed = [rename[o] + a[len(o):] if isinstance(a, str) and (a == o or a.startswith(o + ' ')) else a
+             for o, a in zip(old[mask], addr[mask])]
+    addr.loc[mask] = fixed
+    df['FULLADRESS'] = addr
+    return df, rename
+
+
 def compact(df: pd.DataFrame) -> pd.DataFrame:
     df = df.drop(columns=[c for c in DROP if c in df])
     for col in ['stat_area', 'stat_area_population', 'socio_cluster']:
@@ -358,6 +394,7 @@ def main():
         if city in legacy_files:
             df = link_locations(df, legacy, city)
         df = enrich_govmap(df, exact, unit, unit_floor, parcel)
+        df, _ = unify_street_spellings(df)
         pkey = df.GUSH.astype('string').str.rsplit('-', n=1).str[0]
         by_parcel = parcel_area.reindex(pkey.values).set_axis(df.index)
         by_gush = gush_area.reindex(pd.to_numeric(df.Gush, errors='coerce').values).set_axis(df.index)
