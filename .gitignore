@@ -32,5 +32,6 @@ data_odata_current/
 data_over/
 data_over_linked/
 data_over_national/
+data_over_national_*/
 .cache/
 .cache_over/
