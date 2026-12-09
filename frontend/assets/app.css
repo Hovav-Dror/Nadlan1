@@ -2608,3 +2608,9 @@ input[aria-invalid="true"] { border-color: #a12525; outline-color: #a12525; }
 @media (max-width: 640px) { .valuation-form .valuation-wide { grid-column:auto; } }
 #valuation-table input[type="checkbox"] { width:18px; height:18px; min-height:18px; margin:0; padding:0; }
 #valuation-result[hidden] { display:none; }
+.valuation-address-options { margin:12px 0 0; }
+.valuation-address-options p { margin:0 0 6px; font-size:14px; color:var(--muted); }
+.valuation-address-choices { display:flex; flex-wrap:wrap; gap:8px; }
+.valuation-address-choices button { background:var(--panel); color:var(--accent-strong); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:14px; text-align:right; line-height:1.4; }
+.valuation-address-choices button small { display:block; color:var(--muted); font-size:12px; font-weight:400; }
+.valuation-address-choices button[aria-pressed="true"] { border-color:var(--accent); background:#e8f2f1; }

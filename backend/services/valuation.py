@@ -85,6 +85,9 @@ def build_valuation_response(data_store: Any, payload: Mapping[str, Any]) -> dic
     chosen = pd.DataFrame()
     used_tiers = 0
     for level in range(allowed):
+        # The whole city is a last resort: it would swamp a few nearby deals.
+        if level == 4 and len(chosen) >= MIN_COMPS:
+            break
         candidate = pool.loc[pool["_tier"] <= level]
         chosen, used_tiers = candidate, level + 1
         if len(candidate) >= TARGET_COMPS:
@@ -120,6 +123,58 @@ def build_valuation_response(data_store: Any, payload: Mapping[str, Any]) -> dic
         "comparables_total": int(len(chosen)),
         "warnings": warnings,
     }
+
+
+def build_address_options(data_store: Any, payload: Mapping[str, Any]) -> dict:
+    """Common apartment profiles sold at an address, to prefill the valuation form."""
+    city = str(payload.get("city") or "").strip()
+    address = str(payload.get("address") or "").strip()[:160]
+    if not city or len(address) < 2:
+        raise ValuationError("יש לבחור יישוב ולהזין כתובת.")
+    frame = data_store.load_city(city)
+    rows = frame.loc[address_mask(frame["FULLADRESS"], address)]
+    if rows.empty:
+        return {"building": None, "options": [], "deals": 0}
+    building = _mode(rows["FULLADRESS"])
+    rows = rows.loc[rows["FULLADRESS"].astype(object).eq(building)].copy()
+    rows["area"] = pd.to_numeric(rows["area"], errors="coerce")
+    rows["rooms"] = pd.to_numeric(rows["rooms"], errors="coerce").where(lambda r: r.between(0.5, 19))
+    rows = rows.loc[plausible_area(rows["area"], rows["rooms"])]
+    # A sale split between buyers appears as several rows of one property on one date.
+    rows = rows.drop_duplicates(subset=["date", "area", "rooms", "floor"])
+    kinds = {value: kind for kind, values in KIND_TYPES.items() for value in values}
+    rows["_kind"] = rows["apt type"].astype(object).map(kinds)
+
+    clusters: list[list[int]] = []
+    for _, group in rows.groupby(rows["rooms"].fillna(0)):
+        current: list[int] = []
+        start = None
+        for index, area in group["area"].sort_values().items():
+            if start is None or area > start * 1.08:
+                if current:
+                    clusters.append(current)
+                current, start = [], area
+            current.append(index)
+        if current:
+            clusters.append(current)
+
+    options = []
+    for members in clusters:
+        group = rows.loc[members]
+        floors = pd.to_numeric(group["floor"], errors="coerce").dropna()
+        rooms = group["rooms"].dropna()
+        options.append({
+            "area": float(round(group["area"].median())),
+            "rooms": float(rooms.median()) if not rooms.empty else None,
+            "kind": _mode(group["_kind"]) or "apartment",
+            "floor_min": float(floors.min()) if not floors.empty else None,
+            "floor_max": float(floors.max()) if not floors.empty else None,
+            "deals": int(len(group)),
+            "last_date": pd.to_datetime(group["date"], errors="coerce").max().strftime("%Y-%m-%d"),
+        })
+    options.sort(key=lambda option: option["last_date"], reverse=True)
+    options.sort(key=lambda option: option["deals"], reverse=True)
+    return {"building": building, "options": options[:4], "deals": int(len(rows))}
 
 
 def _subject(payload: Mapping[str, Any]) -> dict:

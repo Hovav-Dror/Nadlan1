@@ -35,7 +35,7 @@ from .services.gush_performance import GushPerformanceError, build_gush_performa
 from .services.gush_map import GushMapError, build_gush_map_response
 from .services.address_lookup import lookup_address
 from .services.deal_history import deal_history
-from .services.valuation import ValuationError, build_valuation_response
+from .services.valuation import ValuationError, build_address_options, build_valuation_response
 
 
 def create_app(config_object: Optional[type] = None) -> Flask:
@@ -124,6 +124,18 @@ def register_routes(app: Flask) -> None:
         except (DataStoreError, ValuationError) as exc:
             return _error_response(exc.public_message, started, status_code=400)
         return jsonify(_api_response(data=data, meta={"status": "ok"}, warnings=data["warnings"], started=started))
+
+    @app.post("/api/valuation/address-options")
+    def valuation_address_options():
+        started = time.perf_counter()
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return _error_response("נדרשת בקשה תקינה.", started, status_code=400)
+        try:
+            data = build_address_options(_data_store(), payload)
+        except (DataStoreError, ValuationError) as exc:
+            return _error_response(exc.public_message, started, status_code=400)
+        return jsonify(_api_response(data=data, meta={"status": "ok"}, warnings=[], started=started))
 
     @app.get("/api/status")
     def status():
