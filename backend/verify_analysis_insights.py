@@ -196,6 +196,10 @@ class AnalysisInsightsTests(unittest.TestCase):
         self.assertAlmostEqual(by_year[2015], 100 * 1.1 ** 5, delta=3)
         self.assertEqual(index["busy_units"], 1)
         self.assertEqual(index["attribute_mismatch"], 1)
+        # Padding one identifier and adding a malformed one must not erase valid resales.
+        rows[4]["GUSH"] = "00" + rows[4]["GUSH"]
+        mixed = build_repeat_sales_index(pd.DataFrame([*rows, {**rows[4], "GUSH": "1-2-3-4"}]))
+        self.assertEqual(mixed["years"], index["years"])
 
     def test_repeat_sales_index_needs_pairs(self):
         frame = pd.DataFrame({"GUSH": ["1-1-1", "1-1-2"], "date": pd.to_datetime(["2020-01-01", "2021-01-01"]),

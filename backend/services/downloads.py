@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import suppress
 from io import StringIO
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
@@ -7,24 +8,27 @@ import pandas as pd
 
 from .analysis_deals import DISPLAY_COLUMNS
 from .calculations import (
-    remove_metric_outliers,
-    requested_metric,
     apply_common_filters,
     apply_transaction_filters,
     price_used,
+    remove_metric_outliers,
     remove_outliers_from_var,
-    remove_price_outliers_global_iqr,
     remove_price_outliers_by_year,
+    remove_price_outliers_global_iqr,
+    requested_metric,
 )
+from .city_comparison import _non_location_filters as _city_filters
 from .city_comparison import (
     build_city_comparison_summary_response,
     resolve_city_comparison_selection,
-    _non_location_filters as _city_filters,
 )
 from .compare_areas import build_compare_summary_response, resolve_compare_selection
 from .data_store import DataStore
-from .gush_performance import build_gush_performance_summary_response, resolve_gush_performance_city, _gush_key
-
+from .gush_performance import (
+    _gush_key,
+    build_gush_performance_summary_response,
+    resolve_gush_performance_city,
+)
 
 LOCATION_FILTER_KEYS = {"cities", "city", "city_ids", "streets", "street", "gushes", "gush", "gush_select", "Gush"}
 
@@ -62,6 +66,7 @@ SUMMARY_COLUMN_NAMES = {
     "deal_year": "Deal Year",
     "date": "Date",
     "n_deals": "Deals",
+    "n_valid": "Valid Observations",
     "price_millions": "Price Millions",
     "price_per_m2": "Price Per M2",
     "price_per_room": "Price Per Room",
@@ -74,6 +79,8 @@ SUMMARY_COLUMN_NAMES = {
     "annualized_change": "Annualized Change % (CAGR)",
     "first_year_deals": "First Year Deals",
     "last_year_deals": "Last Year Deals",
+    "first_year_valid": "First Year Valid Observations",
+    "last_year_valid": "Last Year Valid Observations",
     "first_year": "First Year",
     "last_year": "Last Year",
     "years_span": "Years Span",
@@ -316,10 +323,8 @@ def _normalize_value(key: Any, value: Any) -> Any:
     except (TypeError, ValueError):
         pass
     if hasattr(value, "item"):
-        try:
+        with suppress(TypeError, ValueError):
             value = value.item()
-        except (TypeError, ValueError):
-            pass
     if isinstance(value, float):
         if pd.isna(value):
             return None

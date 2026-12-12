@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pandas as pd
 from backend.services.downloads import (
+    build_compare_summary_download,
     build_city_comparison_raw_download,
     build_city_comparison_summary_download,
     build_gush_performance_raw_download,
@@ -50,6 +51,15 @@ class Store:
 
     def gushes_for_city(self, city):
         return [{"id": x, "label": str(x)} for x in [10, 20, 30, 40]]
+
+    def gush_details(self, gush):
+        return [{"city": name, "label": f"{gush} — {name}"} for name in ("עיר אלף", "עיר בית")]
+
+    def cities_for_gushes(self, gushes):
+        return self.list_cities()
+
+    def load_metadata(self):
+        return {"unique_gush_streets": self.frame, "gush_descriptions": pd.DataFrame()}
 
 
 def csv(download):
@@ -116,8 +126,27 @@ def check_outliers():
     assert set(city.source_id) == set(expected.source_id) | {"huge-area"}
 
 
+def check_counts_and_labels():
+    store = Store()
+    store.frame.loc[0, "area"] = None
+    payload = {"gushes": [10], "y_variable": "price_per_m2", "remove_price_outliers": False,
+               "filters": {"deal_year_range": [2023, 2025]}}
+    table = csv(build_compare_summary_download(store, payload))
+    assert set(table["Gush Label"]) == {"10 — עיר אלף", "10 — עיר בית"}
+    assert not any("עיר אלף" in s for s in table.loc[table.City.eq("עיר בית"), "Series Label"])
+    assert (table.iloc[0]["Deals"], table.iloc[0]["Valid Observations"]) == (4, 3)
+    city = {**payload, "cities": ["alpha"], "min_deals_per_year": 9}
+    summary = csv(build_city_comparison_summary_download(store, city))
+    assert set(summary["Deal Year"]) == {2024, 2025}
+    assert len(csv(build_city_comparison_raw_download(store, city))) == summary.Deals.sum()
+    perf = {**payload, "city": "alpha", "min_deals_per_gush": 3, "top_count": 1, "bottom_count": 0}
+    ranked = csv(build_gush_performance_summary_download(store, perf))
+    assert ranked.iloc[0]["First Year Valid Observations"] == 3
+
+
 if __name__ == "__main__":
     check_gush()
     check_cities()
     check_outliers()
+    check_counts_and_labels()
     print("Export scope: selected Gush years, eligible plotted city years, exact outlier membership, unsampled source precision passed.")

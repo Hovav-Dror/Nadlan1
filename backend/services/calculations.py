@@ -7,7 +7,6 @@ from typing import Any, Iterable, Mapping, Optional, Sequence
 
 import pandas as pd
 
-
 PRICE_TYPE_PRICE = "Price"
 PRICE_TYPE_M2 = "Price / m²"
 PRICE_TYPE_ROOM = "Price / Room"
@@ -268,18 +267,18 @@ def apply_common_filters(df: pd.DataFrame, filters: Optional[Mapping[str, Any]])
     return result.copy() if result is df else result
 
 
-def summary_by_gush_year(df: pd.DataFrame) -> pd.DataFrame:
+def summary_by_gush_year(df: pd.DataFrame, statistic: str = "median", metric: str = "price_millions") -> pd.DataFrame:
     if df.empty:
         return _empty_summary(["city", "Gush", "deal year"] if "city" in df.columns else ["Gush", "deal year"])
 
     group_columns = [column for column in ["city", "Gush", "deal year"] if column in df.columns]
-    return _summary_by(df, group_columns)
+    return _summary_by(df, group_columns, statistic, metric)
 
 
-def summary_by_city_year(df: pd.DataFrame) -> pd.DataFrame:
+def summary_by_city_year(df: pd.DataFrame, statistic: str = "median", metric: str = "price_millions") -> pd.DataFrame:
     if df.empty:
         return _empty_summary(["city", "deal year"])
-    return _summary_by(df, [column for column in ["city", "deal year"] if column in df.columns])
+    return _summary_by(df, [column for column in ["city", "deal year"] if column in df.columns], statistic, metric)
 
 
 def sp500_normalized(years: Sequence[Any], base_value: Any) -> pd.DataFrame:
@@ -314,22 +313,41 @@ def sp500_normalized(years: Sequence[Any], base_value: Any) -> pd.DataFrame:
     return sp500_filtered[["Year", "date", "PriceUsed", "story"]].sort_values("date").reset_index(drop=True)
 
 
-def _summary_by(df: pd.DataFrame, group_columns: list[str]) -> pd.DataFrame:
+def comparison_index(df: pd.DataFrame, metric: str, statistic: str) -> list[dict[str, Any]]:
+    """Use only years with observations for the plotted metric, including the base."""
+    if df.empty or metric == "n_deals":
+        return []
+    years = pd.to_numeric(df["deal year"], errors="coerce")
+    values = price_used(df, metric).groupby(years, sort=True).agg(statistic).dropna()
+    if values.empty:
+        return []
+    index = sp500_normalized(values.index, values.iloc[0])
+    return [
+        {"year": int(row.Year), "date": row.date.isoformat(),
+         "y": round(float(row.PriceUsed), 3), "tooltip": row.story}
+        for row in index.loc[index["Year"].isin(values.index)].itertuples(index=False)
+    ]
+
+
+def _summary_by(df: pd.DataFrame, group_columns: list[str], statistic: str, metric: str) -> pd.DataFrame:
     if not group_columns:
         return _empty_summary([])
 
-    working = df.copy()
-    working["price_millions"] = pd.to_numeric(working.get("price_millions"), errors="coerce")
-    working["price_per_m2"] = price_used(working, PRICE_TYPE_M2)
-    working["price_per_room"] = price_used(working, PRICE_TYPE_ROOM)
-
+    # Count every transaction, but apply sample thresholds to the values
+    # actually entering the chosen statistic. Count plots use every transaction.
+    working = df[group_columns].copy()
+    working["price_millions"] = price_used(df, PRICE_TYPE_PRICE)
+    working["price_per_m2"] = price_used(df, PRICE_TYPE_M2)
+    working["price_per_room"] = price_used(df, PRICE_TYPE_ROOM)
+    count = ("price_millions", "size") if metric == "n_deals" else (metric, "count")
     return (
         working.groupby(group_columns, dropna=False, observed=True)
         .agg(
             n_deals=("price_millions", "size"),
-            price_millions=("price_millions", "median"),
-            price_per_m2=("price_per_m2", "median"),
-            price_per_room=("price_per_room", "median"),
+            n_valid=count,
+            price_millions=("price_millions", statistic),
+            price_per_m2=("price_per_m2", statistic),
+            price_per_room=("price_per_room", statistic),
         )
         .reset_index()
         .sort_values(group_columns)
@@ -338,7 +356,7 @@ def _summary_by(df: pd.DataFrame, group_columns: list[str]) -> pd.DataFrame:
 
 
 def _empty_summary(group_columns: list[str]) -> pd.DataFrame:
-    return pd.DataFrame(columns=group_columns + ["n_deals", "price_millions", "price_per_m2", "price_per_room"])
+    return pd.DataFrame(columns=group_columns + ["n_deals", "n_valid", "price_millions", "price_per_m2", "price_per_room"])
 
 
 def _apply_exact_filter(df: pd.DataFrame, column: str, selected: Any) -> pd.DataFrame:
@@ -348,6 +366,25 @@ def _apply_exact_filter(df: pd.DataFrame, column: str, selected: Any) -> pd.Data
     normalized_values = {_normalize_text(value) for value in values}
     mask = df[column].map(_normalize_text).isin(normalized_values)
     return df.loc[mask]
+
+
+def property_key(value: object) -> Optional[str]:
+    """A cadastral identifier needs three positive integers. Leading zeros are immaterial."""
+    parts = str(value).split("-")
+    if len(parts) != 3:
+        return None
+    try:
+        numbers = [float(part) for part in parts]
+    except ValueError:
+        return None
+    if any(n <= 0 or not n.is_integer() for n in numbers):
+        return None
+    return "-".join(str(int(n)) for n in numbers)
+
+
+def property_keys(frame: pd.DataFrame) -> pd.Series:
+    keys = frame["GUSH"]
+    return keys.map({value: property_key(value) for value in keys.dropna().unique()})
 
 
 def _apply_gush_filter(df: pd.DataFrame, selected: Any) -> pd.DataFrame:

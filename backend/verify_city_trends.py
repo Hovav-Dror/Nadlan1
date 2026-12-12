@@ -50,7 +50,32 @@ def check_plot_scope():
     assert included["city_stats"]["last_year"] == 2027
 
 
+def check_valid_prices():
+    class Sparse(Store):
+        def load_cities(self, cities, exclude_columns=()):
+            return pd.DataFrame([
+                {"city": "עיר אלף", "deal year": year, "area": area, "rooms": rooms, "price_millions": price}
+                for year, price, areas in [(2019, 1, [100, None, 1]), (2020, 2, [100, 100, None]),
+                                           (2021, 3, [100, None, None]), (2022, 4, [100, 100, 100])]
+                for area, rooms in zip(areas, [4, 4, None])
+            ])
+    payload = {"cities": ["A"], "min_deals_per_year": 2, "remove_price_outliers": False,
+               "y_variable": "price_per_m2", "show_sp500": True}
+    for stat in ("mean", "median"):
+        result = build_city_comparison_summary_response(Sparse(), {**payload, "statistic": stat})
+        assert [r["deal_year"] for r in result["table"]] == [2020, 2022]
+        assert [(r["n_deals"], r["n_valid"]) for r in result["series"][0]["points"]] == [(3, 2), (3, 3)]
+        assert [r["year"] for r in result["overlays"]["sp500"]] == [2020, 2022]
+        assert result["overlays"]["sp500"][0]["y"] == 20
+        rank = result["city_stats"]["ranking"][0]
+        assert (rank["first_year_valid"], rank["last_year_valid"]) == (2, 3)
+    for metric, count in [("price_per_room", 2), ("n_deals", 3), ("price_millions", 3)]:
+        result = build_city_comparison_summary_response(Sparse(), {**payload, "y_variable": metric})
+        assert len(result["table"]) == 4 and all(r["n_valid"] == count for r in result["table"])
+
+
 if __name__ == "__main__":
     check_stats()
     check_plot_scope()
+    check_valid_prices()
     print("City statistics: common positive endpoints, incomparable/sparse cities, plotted filters and raw table preservation passed.")

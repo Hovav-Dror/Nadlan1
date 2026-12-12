@@ -47,14 +47,15 @@
     var source = meta.source || {};
     var summary = meta.data_summary || {};
     var cities = (meta.cities || []).slice().sort(function (a, b) { return a.name.localeCompare(b.name, "he"); });
+    var withAddress = cities.filter(city => city.coverage && city.coverage.rows > city.coverage.missing_address).length;
     target.hidden = false;
     target.innerHTML = '<section class="coverage-panel"><h3>המאגר שטעון באתר</h3>' +
       '<dl class="coverage-dates"><div><dt>גרסת המקור</dt><dd>' + escapeHtml(source.version === undefined ? "לא ידוע" : source.version) +
       '</dd></div><div><dt>זיהוי גרסת המקור</dt><dd>' + dateText(source.detected_at) +
       '</dd></div><div><dt>הכנת נתוני האתר</dt><dd>' + dateText(summary.generated_at) + '</dd></div></dl>' +
-      '<p>זהו צילום מצב מקומי. תאריכי איסוף המקור ועסקאותיו מפורטים לפי עיר; הכנת נתוני האתר היא עיבוד של צילום המצב ואינה איסוף עסקאות חדש.</p>' +
-      '<p>הספירות והאחוזים מתייחסים לכל רשומות המגורים בפיילוט, לפני מסנני הניתוח ולפני איחוד דיווחים לצורכי תצוגה. הם אינם מספר הדירות או מספר המכירות הייחודיות. חוסרי כתובת וקומה נספרים לאחר ההשלמות והייחוס לפי מזהה.</p>' +
-      '<label class="coverage-search">חיפוש עיר בטבלאות הכיסוי<input id="coverage-city-search" type="search" placeholder="הקלידו שם עיר" autocomplete="off" value="' + escapeHtml(query) + '"></label>' +
+      '<p>ב־' + count(withAddress) + ' מתוך ' + count(cities.length) + ' יישובים יש דיווחים עם כתובת. הספירה כוללת את כל הדיווחים לפני סינון. דירה אחת יכולה להופיע כמה פעמים.</p>' +
+      '<p>תאריך הכנת הקבצים שונה מתאריך העסקה האחרונה בכל יישוב. חוסרי כתובת וקומה נספרו אחרי השלמות המידע.</p>' +
+      '<label class="coverage-search">חיפוש יישוב<input id="coverage-city-search" type="search" placeholder="הקלידו שם יישוב" autocomplete="off" value="' + escapeHtml(query) + '"></label>' +
       '<p id="coverage-city-count" class="helper-text" aria-live="polite"></p><div id="coverage-city-table"></div>' +
       '<details class="coverage-detail"' + (detailsWasOpen ? ' open' : '') + '><summary>חלקי מכירה, בסיס התאמה וחוסרים נוספים</summary>' +
       '<p>כל אחוז מחושב מתוך כלל רשומות המגורים באותה עיר. ״התאמת עסקה״ ו״ייחוס לפי מזהה״ הם בסיסי השלמה שונים, ואינם אימות עצמאי של זהות הדירה. ייחוס לפי מזהה עשוי להשלים כתובת גם כשהקומה עדיין חסרה.</p><div id="coverage-detail-table"></div></details>' +
@@ -64,7 +65,7 @@
       var search = document.getElementById("coverage-city-search");
       var normalized = normalizeQuery(search.value);
       var filtered = cities.filter(function (city) { return normalizeQuery(city.name).indexOf(normalized) !== -1; });
-      document.getElementById("coverage-city-count").textContent = "מוצגות " + filtered.length + " מתוך " + cities.length + " ערים";
+      document.getElementById("coverage-city-count").textContent = "מוצגים " + count(filtered.length) + " מתוך " + count(cities.length) + " יישובים";
       var primaryRows = filtered.map(function (city) {
         var c = city.coverage || {}, total = c.rows;
         return [city.name, count(total), dateText(c.min_date), dateText(c.max_date), dateText(c.scraped_to),

@@ -7,19 +7,26 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from flask import Flask, Response, current_app, jsonify, request, send_from_directory
+from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .config import Config
-from .services.calculations import CalculationServiceError
+from .services.address_lookup import lookup_address
 from .services.analysis_deals import AnalysisDealsError, build_analysis_deals_response
+from .services.calculations import CalculationServiceError
 from .services.city_comparison import (
     CityComparisonError,
     build_city_comparison_raw_response,
     build_city_comparison_summary_response,
 )
-from .services.compare_areas import CompareAreasError, build_compare_raw_response, build_compare_summary_response
+from .services.compare_areas import (
+    CompareAreasError,
+    build_compare_raw_response,
+    build_compare_summary_response,
+)
 from .services.data_store import DataStore, DataStoreError
+from .services.deal_history import deal_history
 from .services.downloads import (
     DownloadError,
     build_analysis_download,
@@ -30,12 +37,23 @@ from .services.downloads import (
     build_gush_performance_raw_download,
     build_gush_performance_summary_download,
 )
-from .services.filter_metadata import FilterMetadataError, build_filter_options, gush_detail, gush_search_results, street_search_results
-from .services.gush_performance import GushPerformanceError, build_gush_performance_summary_response
+from .services.filter_metadata import (
+    FilterMetadataError,
+    build_filter_options,
+    gush_detail,
+    gush_search_results,
+    street_search_results,
+)
 from .services.gush_map import GushMapError, build_gush_map_response
-from .services.address_lookup import lookup_address
-from .services.deal_history import deal_history
-from .services.valuation import ValuationError, build_address_options, build_valuation_response
+from .services.gush_performance import (
+    GushPerformanceError,
+    build_gush_performance_summary_response,
+)
+from .services.valuation import (
+    ValuationError,
+    build_address_options,
+    build_valuation_response,
+)
 
 
 def create_app(config_object: Optional[type] = None) -> Flask:
@@ -44,18 +62,16 @@ def create_app(config_object: Optional[type] = None) -> Flask:
 
     # Keep URL generation compatible with reverse proxies that mount under a
     # subpath and send X-Forwarded-Prefix.
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)  # type: ignore[method-assign]
 
-    app.json.ensure_ascii = False
-    app.config["JSON_AS_ASCII"] = False
+    if isinstance(app.json, DefaultJSONProvider):
+        app.json.ensure_ascii = False
 
     data_store = DataStore(
         app.config["DATA_DIR"],
         metadata_cache_ttl_seconds=app.config["METADATA_CACHE_TTL_SECONDS"],
         city_cache_ttl_seconds=app.config["CITY_CACHE_TTL_SECONDS"],
         city_cache_max_items=app.config["CITY_CACHE_MAX_ITEMS"],
-        response_cache_dir=app.config["CACHE_DIR"],
-        response_cache_ttl_seconds=app.config["RESPONSE_CACHE_TTL_SECONDS"],
     )
     app.extensions["nadlan2_data_store"] = data_store
     if app.config.get("LEGACY_DATA_DIR"):

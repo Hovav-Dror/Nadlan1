@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 import json
-import hashlib
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import pandas as pd
 
-from .cache import JsonFileCache, TTLCache
-
+from .cache import TTLCache
 
 NUMERIC_VARIABLES = [
     "price_millions",
@@ -76,21 +74,10 @@ class DataStore:
         metadata_cache_ttl_seconds: int = 3600,
         city_cache_ttl_seconds: int = 900,
         city_cache_max_items: int = 4,
-        response_cache_dir: Optional[Path] = None,
-        response_cache_ttl_seconds: int = 1800,
     ):
         self.data_dir = Path(data_dir)
         self.metadata_cache = TTLCache(ttl_seconds=metadata_cache_ttl_seconds, max_items=32)
         self.city_cache = TTLCache(ttl_seconds=city_cache_ttl_seconds, max_items=city_cache_max_items)
-        manifest_path = self.data_dir / "manifest.json"
-        cache_identity = str(self.data_dir.resolve())
-        if manifest_path.exists():
-            cache_identity += manifest_path.read_text()
-        self.response_cache = JsonFileCache(
-            response_cache_dir or (self.data_dir.parent / ".cache"),
-            ttl_seconds=response_cache_ttl_seconds,
-            namespace="nadlan2-" + hashlib.sha256(cache_identity.encode()).hexdigest()[:16],
-        )
 
     def manifest_state(self) -> Dict[str, Any]:
         try:
@@ -171,26 +158,26 @@ class DataStore:
 
         return self.metadata_cache.get_or_set("metadata", load)
 
-    def gush_polygon_state(self) -> Dict[str, Any]:
-        manifest = self.load_manifest()
-        metadata = manifest.get("metadata", {})
+    def _polygon_layer(self) -> tuple[str, Mapping[str, Any]]:
+        metadata = self.load_manifest().get("metadata", {})
         record = metadata.get("gush_polygons") if isinstance(metadata, Mapping) else None
-        file_name = record.get("file") if isinstance(record, Mapping) else "metadata/gush_polygons.geojson"
-        path = self.data_dir / file_name
-        available = path.exists()
+        if not isinstance(record, Mapping):
+            record = {}
+        return record.get("file") or "metadata/gush_polygons.geojson", record
+
+    def gush_polygon_state(self) -> Dict[str, Any]:
+        file_name, record = self._polygon_layer()
+        available = (self.data_dir / file_name).exists()
         return {
             "available": available,
             "file": file_name,
-            "features": record.get("features") if isinstance(record, Mapping) else None,
-            "fetched_at": record.get("fetched_at") if isinstance(record, Mapping) else None,
+            "features": record.get("features"),
+            "fetched_at": record.get("fetched_at"),
         }
 
     def load_gush_polygons(self, gush_ids: Optional[Iterable[Any]] = None) -> Dict[str, Any]:
         """Gush polygons as GeoJSON. A Parquet layer is read only for the requested gushes."""
-        manifest = self.load_manifest()
-        metadata = manifest.get("metadata", {})
-        record = metadata.get("gush_polygons") if isinstance(metadata, Mapping) else None
-        file_name = record.get("file") if isinstance(record, Mapping) else "metadata/gush_polygons.geojson"
+        file_name, record = self._polygon_layer()
         path = self.data_dir / file_name
         if path.suffix == ".parquet":
             return self._read_gush_polygon_parquet(path, record, gush_ids)
@@ -409,7 +396,6 @@ class DataStore:
         return {
             "metadata": self.metadata_cache.stats(),
             "cities": self.city_cache.stats(),
-            "response_ttl_seconds": self.response_cache.ttl_seconds,
         }
 
     def _read_json(self, path: Path) -> Dict[str, Any]:
@@ -555,7 +541,7 @@ def _compact_strings(frame: pd.DataFrame) -> pd.DataFrame:
     """Repetitive text as categories, other pandas strings in Arrow (a third of Python strings' memory)."""
     for column in frame.columns:
         dtype = frame[column].dtype
-        if column in CATEGORY_COLUMNS and (isinstance(dtype, pd.StringDtype) or dtype == object):
+        if column in CATEGORY_COLUMNS and (isinstance(dtype, pd.StringDtype) or pd.api.types.is_object_dtype(dtype)):
             frame[column] = frame[column].astype("category")
         elif isinstance(dtype, pd.StringDtype) and dtype.storage == "python":
             frame[column] = frame[column].astype("string[pyarrow]")
