@@ -95,8 +95,24 @@ def check_response():
     pd.testing.assert_frame_equal(original, store.frame)
 
 
+def check_valid_prices():
+    store = Store()
+    store.frame.loc[0, "area"] = None
+    store.frame.loc[1, "area"] = 1
+    payload = {"city": "test", "yvar": "price_per_m2", "remove_price_outliers": False}
+    result = build_gush_performance_summary_response(store, payload)
+    assert not result["performance_table"]
+    result = build_gush_performance_summary_response(store, {**payload, "min_deals_per_gush": 3})
+    rank = result["performance_table"][0]
+    assert (rank["first_year_deals"], rank["first_year_valid"], rank["last_year_valid"]) == (5, 3, 5)
+    assert result["series"][0]["points"][0]["n_valid"] == 3
+    hidden = build_gush_performance_summary_response(store, {**payload, "show_sp500": True})
+    assert not hidden["overlays"]["sp500"]
+
+
 if __name__ == "__main__":
     check_arithmetic()
     check_common_endpoints()
     check_response()
+    check_valid_prices()
     print("Gush trends: geometric arithmetic, common endpoint sample thresholds, partial-year control and source preservation passed.")

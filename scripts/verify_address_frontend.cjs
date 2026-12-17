@@ -80,20 +80,31 @@ console.log('PASS: search-region validation preserves required fields and expose
 
 // Address search must also be initialized for deployments without the pilot.
 const bindings=[];
-for (const id of ['pilot-address-lookup','address-lookup-scope','open-address-search','address-lookup-city','run-address-lookup','address-lookup-form']) {
+for (const id of ['pilot-address-lookup','address-lookup-scope','open-address-search','address-lookup-city','run-address-lookup','address-lookup-form','tab-valuation','lookup-valuation']) {
   inputs[id]={hidden:true,addEventListener(type){bindings.push([id,type]);}};
 }
 inputs['city-select']={value:'tel_aviv_yafo'};
 context.state={meta:{cities:[{id:'tel_aviv_yafo',name:'תל אביב -יפו'}]}};
 context.pilotActive=()=>false;
-context.setOptions=()=>{};
+context.MAJOR_CITY_COUNT=20;
+context.document={body:{dataset:{activeTab:'analysis'}}};
+context.setOptions=(select, options)=>{select.options=options;};
 context.runAddressLookup=()=>{};
-vm.runInContext(['setupAddressLookup','setupPilotControls'].map(definition).join('\n'),context);
+vm.runInContext(['majorCityFirstOptions','attachCitySearch','setupAddressLookup','setupPilotControls'].map(definition).join('\n'),context);
 context.setupPilotControls();
 assert.equal(inputs['open-address-search'].hidden,false);
 assert.equal(inputs['pilot-address-lookup'].hidden,false);
 assert.equal(inputs['address-lookup-city'].value,'tel_aviv_yafo');
+assert.equal(inputs['address-lookup-city'].options[0].value,'tel_aviv_yafo');
+assert(inputs['tab-valuation'].hidden && inputs['lookup-valuation'].hidden);
 assert(inputs['address-lookup-scope'].textContent.includes('אינם פעילים'));
 assert.equal(bindings.length,2);
 context.setupPilotControls();assert.equal(bindings.length,2,'Reloading controls must not duplicate search handlers');
 console.log('PASS: address search is available without pilot metadata and binds only once');
+
+context.formatNumber = String;
+vm.runInContext(definition('lookupSummary'), context);
+const shares = [1, 1, .99, .5, null].map(sale_portion => ({sale_portion}));
+assert.equal(context.lookupSummary(shares, 4), '5 דיווחים · 4 תאריכים · נכס שלם 2 · חלק מנכס 2 · חלק לא ידוע 1');
+assert.equal(context.lookupSummary([{sale_portion:null}], 1), 'דיווח אחד · תאריך אחד · חלק לא ידוע 1');
+console.log('PASS: full, partial and unknown shares remain separate');

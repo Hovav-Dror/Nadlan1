@@ -132,6 +132,48 @@ function filterIsolation() {
   console.log('PASS: independent performance filters and deliberate room selections survive metadata updates');
 }
 
+function analysisGushScope() {
+  // 6127 has rows in Tel Aviv and Ramat Gan. Selecting it inside Tel Aviv
+  // must apply that city's bounds to the same set of deals in the chart.
+  const ids = {'city-select': {value: 'tel_aviv_yafo'}, 'auto-update-analysis': {checked: true}};
+  const document = {body: {dataset: {activeTab: 'analysis'}}};
+  let gushes = ['6127'];
+  const context = load({
+    document, state: {gushes: [{id: 6127}, {id: '6629'}]},
+    byId: id => ids[id] || {value: '', checked: false},
+    activeStreetSelection: () => ['הצבי'], activeGushSelection: () => gushes,
+    buildFilters: () => ({}), yVariableForPriceType: () => '', intValue: () => 3000,
+    DEFAULT_ANALYSIS_ROW_LIMIT: 3000, addOptionalPayloadValue() {}
+  }, ['analysisLocation', 'filterOptionsPayload', 'buildAnalysisPayload', 'buildMapPayload',
+      'autoAnalysisDecision', 'filterOptionsSignature', 'currentFilterOptionsSignature']);
+  function check(city, streets = []) {
+    const data = context.buildAnalysisPayload();
+    const expected = {city, streets, gushes};
+    assert.deepEqual(plain({city: data.city, streets: data.streets, gushes: data.gushes}), expected);
+    assert.deepEqual(plain(context.filterOptionsPayload()), expected);
+  }
+  check('tel_aviv_yafo');
+  gushes = ['6127', '6629'];
+  check('tel_aviv_yafo');
+  document.body.dataset.activeTab = 'compare';
+  assert.equal(context.filterOptionsPayload().city, '', 'Compare covers all selected gushes nationally');
+  context.state.filterOptions = {counts: {}};
+  context.state.filterOptionsSignature = context.currentFilterOptionsSignature();
+  assert.equal(context.autoAnalysisDecision().status, 'waiting', 'Do not analyze one city with nationwide bounds');
+  document.body.dataset.activeTab = 'analysis';
+  context.state.filterOptionsSignature = context.currentFilterOptionsSignature();
+  assert.equal(context.autoAnalysisDecision().status, 'run');
+  check('tel_aviv_yafo');
+  gushes = ['6629', '30030'];
+  check('');
+  assert.deepEqual(plain(context.buildMapPayload()), {city: 'tel_aviv_yafo', gushes});
+  gushes = ['30030'];
+  check('');
+  gushes = [];
+  check('tel_aviv_yafo', ['הצבי']);
+  console.log('PASS: matching analysis and filter locations for local and cross-city selections');
+}
+
 function mapKeepsCityAfterSelection() {
   // After a gush is clicked the map must still request the whole city, or every
   // other polygon disappears and nothing else can be selected.
@@ -141,6 +183,6 @@ function mapKeepsCityAfterSelection() {
   console.log('PASS: map selection keeps the city polygons clickable');
 }
 
-(async () => {await sharedLinks(); chartMembership(); filterIsolation(); mapKeepsCityAfterSelection();})().catch(error => {
+(async () => {await sharedLinks(); chartMembership(); filterIsolation(); analysisGushScope(); mapKeepsCityAfterSelection();})().catch(error => {
   console.error(error); process.exitCode = 1;
 });

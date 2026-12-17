@@ -5,21 +5,21 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 import pandas as pd
 
 from .calculations import (
-    remove_metric_outliers,
-    requested_metric,
     PRICE_TYPE_M2,
     PRICE_TYPE_PRICE,
     PRICE_TYPE_ROOM,
+    CalculationServiceError,
     apply_common_filters,
     apply_transaction_filters,
+    comparison_index,
     price_used,
+    remove_metric_outliers,
     remove_price_outliers_global_iqr,
-    sp500_normalized,
+    requested_metric,
     summary_by_city_year,
     summary_by_gush_year,
 )
 from .data_store import DataStore
-
 
 MAX_SELECTED_GUSHES = 15
 LOCATION_FILTER_KEYS = {"cities", "city", "streets", "street", "gushes", "gush", "gush_select", "Gush"}
@@ -52,11 +52,11 @@ def build_compare_summary_response(data_store: DataStore, payload: Optional[Mapp
     warnings.extend(filter_warnings)
 
     statistic = _statistic(request_payload.get("statistic", request_payload.get("stat")))
-    summary = _summary_by_gush_year(filtered, statistic)
+    y_variable = _y_variable(request_payload.get("y_variable", request_payload.get("price_type")))
+    summary = summary_by_gush_year(filtered, statistic, y_variable)
     if summary.empty:
         warnings.append("No matching transactions were found.")
 
-    y_variable = _y_variable(request_payload.get("y_variable", request_payload.get("price_type")))
     table = _summary_rows(summary, selection["label_by_key"], y_variable)
     series = _series_rows(table)
     overlays, overlay_warnings = _overlays(city_frame, filtered, request_payload, y_variable, statistic)
@@ -230,19 +230,18 @@ def _unique_gushes(values: Sequence[Any]) -> List[Any]:
     return result
 
 
-def _label_by_key(data_store: DataStore, gush_ids: Sequence[Any]) -> Dict[str, str]:
-    labels: Dict[str, str] = {}
+def _label_by_key(data_store: DataStore, gush_ids: Sequence[Any]) -> Dict[tuple[str, str], str]:
+    labels = {}
     for gush_id in gush_ids:
-        details = data_store.gush_details(gush_id)
-        if details:
-            labels[_gush_key(gush_id)] = str(details[0].get("label") or gush_id)
-        else:
-            labels[_gush_key(gush_id)] = str(gush_id)
+        for detail in data_store.gush_details(gush_id):
+            key = (_gush_key(gush_id), str(detail.get("city") or ""))
+            labels[key] = str(detail.get("label") or gush_id)
     return labels
 
 
-def _selection_gush_payload(gush_id: Any, label_by_key: Mapping[str, str]) -> Dict[str, Any]:
-    return {"id": gush_id, "label": label_by_key.get(_gush_key(gush_id), str(gush_id))}
+def _selection_gush_payload(gush_id: Any, label_by_key: Mapping[tuple[str, str], str]) -> Dict[str, Any]:
+    labels = [label for (key, _), label in label_by_key.items() if key == _gush_key(gush_id)]
+    return {"id": gush_id, "label": " / ".join(labels) or str(gush_id)}
 
 
 def _non_location_filters(filters: Any) -> Dict[str, Any]:
@@ -281,46 +280,14 @@ def _statistic(value: Any) -> str:
     raise CompareAreasError("Unsupported statistic.")
 
 
-def _summary_by_gush_year(df: pd.DataFrame, statistic: str) -> pd.DataFrame:
-    if statistic == "median":
-        return summary_by_gush_year(df)
-    return _summary_by(df, [column for column in ["city", "Gush", "deal year"] if column in df.columns], statistic)
-
-
-def _summary_by_city_year(df: pd.DataFrame, statistic: str) -> pd.DataFrame:
-    if statistic == "median":
-        return summary_by_city_year(df)
-    return _summary_by(df, [column for column in ["city", "deal year"] if column in df.columns], statistic)
-
-
-def _summary_by(df: pd.DataFrame, group_columns: List[str], statistic: str) -> pd.DataFrame:
-    if df.empty:
-        return pd.DataFrame(columns=group_columns + ["n_deals", "price_millions", "price_per_m2", "price_per_room"])
-    working = df.copy()
-    working["price_millions"] = pd.to_numeric(working.get("price_millions"), errors="coerce")
-    working["price_per_m2"] = price_used(working, PRICE_TYPE_M2)
-    working["price_per_room"] = price_used(working, PRICE_TYPE_ROOM)
-    agg = "mean" if statistic == "mean" else "median"
-    return (
-        working.groupby(group_columns, dropna=False, observed=True)
-        .agg(
-            n_deals=("price_millions", "size"),
-            price_millions=("price_millions", agg),
-            price_per_m2=("price_per_m2", agg),
-            price_per_room=("price_per_room", agg),
-        )
-        .reset_index()
-        .sort_values(group_columns)
-        .reset_index(drop=True)
-    )
-
-
-def _summary_rows(summary: pd.DataFrame, label_by_key: Mapping[str, str], y_variable: str) -> List[Dict[str, Any]]:
+def _summary_rows(summary: pd.DataFrame, label_by_key: Mapping[tuple[str, str], str], y_variable: str) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for _, row in summary.iterrows():
         year = _safe_int(row.get("deal year"))
         gush_id = _normalize_gush_id(row.get("Gush"))
-        label = label_by_key.get(_gush_key(gush_id), str(gush_id))
+        city = str(_display_value(row.get("city")) or "")
+        key = _gush_key(gush_id)
+        label = label_by_key.get((key, city), label_by_key.get((key, ""), str(gush_id)))
         y_value = row.get(y_variable)
         rows.append(
             {
@@ -328,10 +295,11 @@ def _summary_rows(summary: pd.DataFrame, label_by_key: Mapping[str, str], y_vari
                 "gush": gush_id,
                 "gush_label": label,
                 "series_id": f"{_display_value(row.get('city'))}|{_gush_key(gush_id)}",
-                "series_label": f"{_display_value(row.get('city'))} - {label}",
+                "series_label": label if city in label else f"{city} - {label}",
                 "deal_year": year,
                 "date": f"{year}-01-01" if year is not None else None,
                 "n_deals": _compact_number(row.get("n_deals")),
+                "n_valid": _compact_number(row.get("n_valid")),
                 "price_millions": _compact_number(row.get("price_millions")),
                 "price_per_m2": _compact_number(row.get("price_per_m2")),
                 "price_per_room": _compact_number(row.get("price_per_room")),
@@ -362,6 +330,7 @@ def _series_rows(table: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
                 "date": row["date"],
                 "y": row["y"],
                 "n_deals": row["n_deals"],
+                "n_valid": row["n_valid"],
                 "price_millions": row["price_millions"],
                 "price_per_m2": row["price_per_m2"],
                 "price_per_room": row["price_per_room"],
@@ -424,25 +393,13 @@ def _overlays(
         if _remove_price_outliers(payload):
             city_filtered = remove_price_outliers_global_iqr(city_filtered)
             city_filtered = remove_metric_outliers(city_filtered, requested_metric(payload), by_year=False)
-        overlays["city_comparison"] = _city_overlay_rows(_summary_by_city_year(city_filtered, statistic), y_variable)
+        overlays["city_comparison"] = _city_overlay_rows(summary_by_city_year(city_filtered, statistic, y_variable), y_variable)
 
-    if payload.get("show_sp500") is True and y_variable != "n_deals" and not selected_deals.empty:
-        yearly = _yearly_selected_values(selected_deals, y_variable, statistic)
-        if not yearly.empty:
-            try:
-                base_value = yearly.sort_values("deal year")["PriceUsed"].iloc[0]
-                sp500 = sp500_normalized(yearly["deal year"].tolist(), base_value)
-                overlays["sp500"] = [
-                    {
-                        "year": _compact_number(row.get("Year")),
-                        "date": _date_value(row.get("date")),
-                        "y": _compact_number(row.get("PriceUsed")),
-                        "tooltip": _display_value(row.get("story")),
-                    }
-                    for _, row in sp500.iterrows()
-                ]
-            except Exception:
-                warnings.append("S&P 500 overlay could not be loaded.")
+    if payload.get("show_sp500") is True:
+        try:
+            overlays["sp500"] = comparison_index(selected_deals, y_variable, statistic)
+        except CalculationServiceError:
+            warnings.append("S&P 500 overlay could not be loaded.")
 
     return overlays, warnings
 
@@ -461,28 +418,10 @@ def _city_overlay_rows(summary: pd.DataFrame, y_variable: str) -> List[Dict[str,
                 "date": f"{year}-01-01" if year is not None else None,
                 "y": _compact_number(row.get(value_column)),
                 "n_deals": _compact_number(row.get("n_deals")),
+                "n_valid": _compact_number(row.get("n_valid")),
             }
         )
     return rows
-
-
-def _yearly_selected_values(df: pd.DataFrame, y_variable: str, statistic: str) -> pd.DataFrame:
-    if df.empty or "deal year" not in df.columns:
-        return pd.DataFrame(columns=["deal year", "PriceUsed"])
-    working = df.copy()
-    working["deal year"] = pd.to_numeric(working["deal year"], errors="coerce")
-    if y_variable == "price_per_m2":
-        working["PriceUsed"] = price_used(working, PRICE_TYPE_M2)
-    elif y_variable == "price_per_room":
-        working["PriceUsed"] = price_used(working, PRICE_TYPE_ROOM)
-    else:
-        working["PriceUsed"] = pd.to_numeric(working.get("price_millions"), errors="coerce")
-    return (
-        working.dropna(subset=["deal year", "PriceUsed"])
-        .groupby("deal year", dropna=True, observed=True)["PriceUsed"]
-        .agg("mean" if statistic == "mean" else "median")
-        .reset_index()
-    )
 
 
 def _first_present(values: Mapping[str, Any], *keys: str) -> Any:

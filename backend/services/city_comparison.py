@@ -1,24 +1,23 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Mapping, Optional, Sequence
 from math import isfinite
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import pandas as pd
 
 from .calculations import (
-    remove_metric_outliers,
-    requested_metric,
     PRICE_TYPE_M2,
-    PRICE_TYPE_PRICE,
     PRICE_TYPE_ROOM,
-    apply_common_filters,
+    CalculationServiceError,
     apply_transaction_filters,
+    comparison_index,
     price_used,
+    remove_metric_outliers,
     remove_price_outliers_global_iqr,
-    sp500_normalized,
+    requested_metric,
+    summary_by_city_year,
 )
 from .data_store import DataStore
-
 
 MAX_SELECTED_CITIES = 20
 # All that the city/year summary, its outlier trimming and the S&P overlay read.
@@ -56,22 +55,31 @@ def build_city_comparison_summary_response(data_store: DataStore, payload: Optio
     outlier_rows = int(len(filtered))
 
     statistic = _statistic(request_payload)
-    summary = _summary_by_city_year(filtered, statistic)
+    y_variable = _y_variable(request_payload.get("y_variable", request_payload.get("price_type")))
+    summary = summary_by_city_year(filtered, statistic, y_variable)
     if summary.empty:
         warnings.append("No matching transactions were found.")
 
-    y_variable = _y_variable(request_payload.get("y_variable", request_payload.get("price_type")))
     table = build_city_year_rows(summary, y_variable)
     min_deals = _min_deals_per_year(request_payload)
-    if min_deals > 1:
-        before = len(table)
-        table = [row for row in table if _safe_int(row.get("n_deals")) is not None and int(row["n_deals"]) >= min_deals]
-        if len(table) < before:
-            warnings.append(f"Hidden {before - len(table)} city/year points below {min_deals} deals.")
+    before = len(table)
+    table = [row for row in table if row["n_valid"] >= min_deals]
+    if len(table) < before:
+        warnings.append(
+            f"מספר הנקודות שהוסתרו עקב מיעוט ערכים תקינים במדד הנבחר הוא {before - len(table)}. "
+            f"הסף לכל עיר ושנה הוא {min_deals}."
+        )
     plot_table = _without_year_rows(table, 2027) if _exclude_2027(request_payload) else table
     series = build_city_year_series(plot_table)
     city_stats = build_city_stats(plot_table, selection["cities"], y_variable)
-    overlay_frame = _without_year(filtered, 2027) if _exclude_2027(request_payload) else filtered
+    overlay_frame = filtered
+    if request_payload.get("show_sp500") and len(plot_table) != len(summary):
+        # Keep only the visible city/year pairs, including when one city
+        # alone falls below the threshold in an otherwise plotted year.
+        visible = pd.MultiIndex.from_tuples(
+            [(r["city"], r["deal_year"]) for r in plot_table], names=["city", "deal year"]
+        )
+        overlay_frame = filtered.loc[pd.MultiIndex.from_frame(filtered[["city", "deal year"]]).isin(visible)]
     overlays, overlay_warnings = _overlays(overlay_frame, request_payload, y_variable, statistic)
     warnings.extend(overlay_warnings)
 
@@ -159,6 +167,7 @@ def _filtered_summary_deals(data_store: DataStore, city_ids: Sequence[str], filt
 def resolve_city_comparison_selection(data_store: DataStore, payload: Mapping[str, Any]) -> Dict[str, Any]:
     requested_cities = _selected_cities(payload)
     city_choices = data_store.list_cities()
+    cities: Sequence[Mapping[str, Any]]
 
     if not requested_cities:
         # With every settlement available, "all" would load the whole country at once.
@@ -198,6 +207,7 @@ def build_city_year_rows(summary: pd.DataFrame, y_variable: str) -> List[Dict[st
                 "deal_year": year,
                 "date": f"{year}-01-01" if year is not None else None,
                 "n_deals": _compact_number(row.get("n_deals")),
+                "n_valid": _compact_number(row.get("n_valid")),
                 "price_millions": _compact_number(row.get("price_millions")),
                 "price_per_m2": _compact_number(row.get("price_per_m2")),
                 "price_per_room": _compact_number(row.get("price_per_room")),
@@ -226,6 +236,7 @@ def build_city_year_series(table: Sequence[Mapping[str, Any]]) -> List[Dict[str,
                 "date": row["date"],
                 "y": row["y"],
                 "n_deals": row["n_deals"],
+                "n_valid": row["n_valid"],
                 "price_millions": row["price_millions"],
                 "price_per_m2": row["price_per_m2"],
                 "price_per_room": row["price_per_room"],
@@ -259,7 +270,7 @@ def build_city_stats(
     first_year = min(shared) if comparable else None
     last_year = max(shared) if comparable else None
     ranking: List[Dict[str, Any]] = []
-    if comparable:
+    if first_year is not None and last_year is not None:
         for city, valid_years in valid_by_city.items():
             first = valid_years[first_year]
             last = valid_years[last_year]
@@ -277,6 +288,8 @@ def build_city_stats(
                     "last_value": last["y"],
                     "first_year_deals": first.get("n_deals"),
                     "last_year_deals": last.get("n_deals"),
+                    "first_year_valid": first.get("n_valid", first.get("n_deals")),
+                    "last_year_valid": last.get("n_valid", last.get("n_deals")),
                     "absolute_change": _compact_number(last_y - first_y),
                     "pct_change": _compact_number((last_y / first_y - 1) * 100),
                     "years": len(ordered),
@@ -371,13 +384,6 @@ def _exclude_2027(payload: Mapping[str, Any]) -> bool:
     return value is not False
 
 
-def _without_year(df: pd.DataFrame, year: int) -> pd.DataFrame:
-    if df.empty or "deal year" not in df.columns:
-        return df.copy()
-    years = pd.to_numeric(df["deal year"], errors="coerce")
-    return df.loc[~years.eq(year)].copy()
-
-
 def _without_year_rows(rows: Sequence[Mapping[str, Any]], year: int) -> List[Dict[str, Any]]:
     return [dict(row) for row in rows if _safe_int(row.get("deal_year")) != year]
 
@@ -451,28 +457,6 @@ def _statistic(payload: Mapping[str, Any]) -> str:
     return "median"
 
 
-def _summary_by_city_year(df: pd.DataFrame, statistic: str) -> pd.DataFrame:
-    if df.empty:
-        return pd.DataFrame(columns=["city", "deal year", "n_deals", "price_millions", "price_per_m2", "price_per_room"])
-    working = df.copy()
-    working["price_millions"] = pd.to_numeric(working.get("price_millions"), errors="coerce")
-    working["price_per_m2"] = price_used(working, PRICE_TYPE_M2)
-    working["price_per_room"] = price_used(working, PRICE_TYPE_ROOM)
-    aggregator = "mean" if statistic == "mean" else "median"
-    return (
-        working.groupby(["city", "deal year"], dropna=False, observed=True)
-        .agg(
-            n_deals=("price_millions", "size"),
-            price_millions=("price_millions", aggregator),
-            price_per_m2=("price_per_m2", aggregator),
-            price_per_room=("price_per_room", aggregator),
-        )
-        .reset_index()
-        .sort_values(["city", "deal year"])
-        .reset_index(drop=True)
-    )
-
-
 def _min_deals_per_year(payload: Mapping[str, Any]) -> int:
     value = _first_present(payload, "min_deals_per_year", "min_deals")
     if value is None:
@@ -492,44 +476,13 @@ def _overlays(
     overlays: Dict[str, Any] = {"sp500": []}
     warnings: List[str] = []
 
-    if payload.get("show_sp500") is True and y_variable != "n_deals" and not selected_deals.empty:
-        yearly = _yearly_selected_values(selected_deals, y_variable, statistic)
-        if not yearly.empty:
-            try:
-                base_value = yearly.sort_values("deal year")["PriceUsed"].iloc[0]
-                sp500 = sp500_normalized(yearly["deal year"].tolist(), base_value)
-                overlays["sp500"] = [
-                    {
-                        "year": _compact_number(row.get("Year")),
-                        "date": _date_value(row.get("date")),
-                        "y": _compact_number(row.get("PriceUsed")),
-                        "tooltip": _display_value(row.get("story")),
-                    }
-                    for _, row in sp500.iterrows()
-                ]
-            except Exception:
-                warnings.append("S&P 500 overlay could not be loaded.")
+    if payload.get("show_sp500") is True:
+        try:
+            overlays["sp500"] = comparison_index(selected_deals, y_variable, statistic)
+        except CalculationServiceError:
+            warnings.append("S&P 500 overlay could not be loaded.")
 
     return overlays, warnings
-
-
-def _yearly_selected_values(df: pd.DataFrame, y_variable: str, statistic: str) -> pd.DataFrame:
-    if df.empty or "deal year" not in df.columns:
-        return pd.DataFrame(columns=["deal year", "PriceUsed"])
-    working = df.copy()
-    working["deal year"] = pd.to_numeric(working["deal year"], errors="coerce")
-    if y_variable == "price_per_m2":
-        working["PriceUsed"] = price_used(working, PRICE_TYPE_M2)
-    elif y_variable == "price_per_room":
-        working["PriceUsed"] = price_used(working, PRICE_TYPE_ROOM)
-    else:
-        working["PriceUsed"] = price_used(working, PRICE_TYPE_PRICE)
-    return (
-        working.dropna(subset=["deal year", "PriceUsed"])
-        .groupby("deal year", dropna=True, observed=True)["PriceUsed"]
-        .agg("mean" if statistic == "mean" else "median")
-        .reset_index()
-    )
 
 
 def _first_present(values: Mapping[str, Any], *keys: str) -> Any:

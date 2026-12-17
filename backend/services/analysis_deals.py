@@ -393,7 +393,7 @@ def _nice_breaks(min_value: float, max_value: float, target_bins: int, *, max_bi
     span = max_value - min_value
     target_bins = max(1, target_bins)
     min_bins = min(3, max_bins)
-    best: Optional[tuple[tuple[float, float, float], List[float]]] = None
+    best: Optional[tuple[tuple[int, int, int, float], List[float]]] = None
 
     base_step = _nice_step(span / target_bins)
     base_power = math.floor(math.log10(base_step)) if base_step > 0 else 0
@@ -706,7 +706,7 @@ def _tooltip(row: Mapping[str, Any]) -> Optional[str]:
         basis = {"strict_transaction": "כתובת וקומה בהתאמת עסקה מחמירה", "property_reference": "כתובת/קומה בייחוס לפי מזהה; לא אומתו לעסקה זו", "govmap_transaction": "כתובת וקומה מאותה עסקה ב־GovMap", "govmap_property": "כתובת/קומה של הדירה לפי GovMap; לא אומתו לעסקה זו", "govmap_building": "כתובת הבניין לפי GovMap", "unmatched": "כתובת או קומה לא ידועות"}
         parts = [_date_value(row.get("date")), _display_address(row),
                  "קומה: " + str(_display_value(row.get("floor"))),
-                 basis.get(row.get("location_basis"), ""), row.get("GUSH")]
+                 basis.get(str(row.get("location_basis")), ""), row.get("GUSH")]
         return "<br>".join(escape(str(part)) for part in parts if part)
     story = row.get("story")
     if story is None or pd.isna(story):

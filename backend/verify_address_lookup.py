@@ -6,6 +6,7 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from backend.services.address_lookup import lookup_address
 from backend.services.calculations import CalculationServiceError
 from backend.app import create_app
+from backend.config import Config
 from backend.pilot import PilotConfig
 
 class Store:
@@ -77,5 +78,33 @@ def actual():
     assert single.post('/api/address-lookup',json=[]).status_code == 400
     print('Address lookup regression checks passed: synthetic ambiguity, legacy preservation, real Boyar 12 case.')
 
+def national():
+    class National(Config):
+        DATA_DIR = ROOT / "data_over_national"
+        LEGACY_DATA_DIR = None
+
+    client = create_app(National).test_client()
+    query = {"city": "tel_aviv_yafo", "address": "בויאר 12", "floor": 5}
+    rows = client.post("/api/address-lookup", json=query).get_json()["data"]["rows"]
+    assert [(r["date"], r["price_ils"]) for r in rows] == [
+        ("2004-12-12", 1384339), ("2020-06-25", 3850000), ("2023-08-06", 5400000)
+    ]
+    for row in rows:
+        link = {"city": row["city"], "record": row["source_id"]}
+        response = client.get("/api/deals/detail", query_string=link)
+        assert response.status_code == 200, (link, response.get_json()["warnings"])
+        data = response.get_json()["data"]
+        deal = data["deal"]
+        assert data["distinct_dates"] == 3
+        assert row["source_id"] == deal["record_id"] == deal["source_id"]
+        assert row["sale_portion"] == deal["sale_portion"] == 1
+        assert row["date"] == deal["date"] and row["price_ils"] == deal["price_ils"]
+        assert row["location_basis"] == deal["location_basis"]
+    print("National lookup → three matching sales and histories.")
+
+
 if __name__=='__main__':
-    synthetic();actual()
+    synthetic()
+    actual()
+    if (ROOT / "data_over_national/manifest.json").exists():
+        national()

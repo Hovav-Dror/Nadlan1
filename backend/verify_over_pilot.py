@@ -128,7 +128,8 @@ def verify_snapshot_and_api():
         assert {'Gush Code','sale_portion','source_id','source_version','quality_flags','legacy_match'}<=set(csv.columns)
         assert csv.sale_portion.eq(1).all() if choice=='full' else csv.sale_portion.between(0,1,inclusive='neither').all()
     legacy=create_app().extensions['nadlan2_data_store']
-    assert legacy.response_cache.cache_dir!=store.response_cache.cache_dir
+    assert legacy.load_manifest().get('dataset_id') != store.load_manifest().get('dataset_id')
+    assert legacy.city_cache is not store.city_cache
     print(json.dumps({'result':'PASS','cities':20,'totals':totals},ensure_ascii=False,indent=2))
 
 

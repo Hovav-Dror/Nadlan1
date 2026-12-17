@@ -122,125 +122,32 @@
 
   var uiTranslations = {
     "Real Estate Analysis": "ניתוח נדל\"ן",
-    "Analysis workflows": "תהליכי ניתוח",
     "Analysis Deals": "ניתוח עסקאות",
     "Compare Areas": "השוואת אזורים",
     "City Comparison": "השוואת ערים",
     "City Performance": "מגמות לפי גוש",
-    "Gush Map": "מפת גושים",
     "Gush Performance": "מגמות מחירים לפי גוש",
-    "Utilities": "כלים",
-    "Data Health": "כיסוי ואיכות הנתונים",
-    "Exports": "ייצוא",
-    "About": "אודות",
-    "Map controls": "פקדי מפה",
     "Controls": "פקדים",
-    "Step 1": "שלב 1",
-    "Step 2": "שלב 2",
-    "Step 3": "שלב 3",
-    "Step 4": "שלב 4",
-    "Select City": "בחירת עיר",
-    "Select Properties": "בחירת נכסים",
-    "Analysis Filters": "מסנני ניתוח",
-    "Selection Summary": "סיכום בחירה",
     "City": "עיר",
-    "Cities": "ערים",
     "Streets": "רחובות",
     "Gush areas": "גושים",
-    "Color by": "צבע לפי",
     "Selection": "בחירה",
-    "Deal count": "מספר עסקאות",
     "Labels": "תוויות",
-    "Street map": "מפת רחובות",
-    "Update map": "עדכון מפה",
-    "Show selection": "הצגת הבחירה",
-    "City Gush polygons over a street map. Selected Gushes are highlighted; the rest stay visible as light context.": "מצולעי הגושים של העיר על גבי מפת רחובות. גושים שנבחרו מודגשים, והשאר נשארים כרקע בהיר.",
-    "Picking nearby Gushes by location and checking that the selection matches the streets you care about.": "לבחירת גושים סמוכים לפי מיקום ולבדיקה שהבחירה תואמת לרחובות שמעניינים אתכם.",
-    "Click a polygon to select it, use Show selection to return to your picks, or color by Deal count to spot active areas.": "לחצו על מצולע כדי לבחור אותו, השתמשו בהצגת הבחירה כדי לחזור לבחירה, או צבעו לפי מספר עסקאות כדי לזהות אזורים פעילים.",
-    "Use the map to select Gushes visually, inspect where the current selection sits, and then reuse that selection in Analysis Deals or Compare Areas.": "השתמשו במפה כדי לבחור גושים ויזואלית, לבדוק איפה הבחירה הנוכחית נמצאת, ואז להשתמש באותה בחירה בניתוח עסקאות או בהשוואת אזורים.",
-    "Pick a random city and Gush that can auto update": "בחירת עיר וגוש אקראיים שמתאימים לעדכון אוטומטי",
-    "Pick random runnable analysis": "בחירת ניתוח אקראי שניתן להריץ",
     "Random": "אקראי",
     "Search streets": "חיפוש רחובות",
-    "Search Gush number, label, or street": "חיפוש מספר גוש, תיאור או רחוב",
-    "Use streets from selected Gush": "השתמש ברחובות מהגוש שנבחר",
-    "Use whole Gush for selected streets": "השתמש בכל הגוש של הרחובות שנבחרו",
-    "Find Gush by street": "איתור גוש לפי רחוב",
-    "Find Gush by street name": "איתור גוש לפי שם רחוב",
-    "Type a street name": "הקלידו שם רחוב",
     "Search": "חיפוש",
-    "Transaction filters for the Analysis Deals tab.": "מסנני עסקאות לטאב ניתוח העסקאות.",
-    "Market": "שוק",
     "Property": "נכס",
     "Status": "סטטוס",
-    "Deal year min": "שנת עסקה מ-",
-    "Deal year max": "שנת עסקה עד",
-    "Price min (₪m)": "מחיר מ- (מ' ₪)",
-    "Price max (₪m)": "מחיר עד (מ' ₪)",
-    "Price / m² min (₪k)": "מחיר למ\"ר מ- (אלף ₪)",
-    "Price / m² max (₪k)": "מחיר למ\"ר עד (אלף ₪)",
-    "Price / m² from (₪k)": "מחיר למ\"ר מ- (אלף ₪)",
-    "Price / m² to (₪k)": "מחיר למ\"ר עד (אלף ₪)",
     "Rooms": "חדרים",
-    "Smart reset": "איפוס חכם",
-    "Area min (m²)": "שטח מ- (מ\"ר)",
-    "Area max (m²)": "שטח עד (מ\"ר)",
-    "Floor min": "קומה מ-",
-    "Floor max": "קומה עד",
-    "Building floors min": "קומות בבניין מ-",
-    "Building floors max": "קומות בבניין עד",
-    "Built year min": "שנת בנייה מ-",
-    "Built year max": "שנת בנייה עד",
-    "Building age min": "גיל בניין מ-",
-    "Building age max": "גיל בניין עד",
-    "All rooms": "כל החדרים",
-    "Reset ranges": "איפוס טווחים",
-    "Top floor / roof": "קומה עליונה / גג",
-    "New project": "פרויקט חדש",
     "Both": "גם",
     "Yes": "רק",
     "No": "לא",
-    "Apartment types": "סוגי דירות",
     "Apartment type": "סוג דירה",
-    "Search apartment types": "חיפוש סוגי דירות",
-    "Price outliers": "חריגי מחיר",
-    "Area outliers": "חריגי שטח",
-    "Analysis Deals - Granular View": "ניתוח עסקאות - מבט מפורט",
-    "What you see": "מה רואים",
-    "Best for": "מתאים ל",
-    "Use when": "מתי להשתמש",
-    "Map shortcut": "קיצור דרך למפה",
-    "Each point is one individual deal.": "כל נקודה היא עסקה בודדת.",
-    "Detailed exploration, finding specific properties, and understanding price variation within an area.": "חקירה מפורטת, איתור נכסים ספציפיים והבנת שונות מחירים בתוך אזור.",
-    "You want to see all deals, inspect individual transactions, or analyze price distribution in detail.": "כשרוצים לראות את כל העסקאות, לבדוק עסקאות בודדות או לנתח התפלגות מחירים בפירוט.",
-    "Use Gush Map first to click polygons, then return here to analyze the selected deals.": "השתמשו קודם במפת הגושים כדי לבחור מצולעים, ואז חזרו לכאן לניתוח העסקאות שנבחרו.",
-    "Transaction-level": "רמת עסקה",
-    "Street or Gush": "רחוב או גוש",
-    "Map selection": "בחירה מהמפה",
-    "CSV export": "ייצוא CSV",
-    "Transaction-level scatter and table for the selected city, streets, and Gush areas.": "גרף וטבלה ברמת עסקה לעיר, לרחובות ולגושים שנבחרו.",
     "Update analysis": "עדכון ניתוח",
     "Cancel": "ביטול",
-    "Plot Controls": "פקדי גרף",
-    "Color By": "צבע לפי",
-    "Shape By": "צורה לפי",
-    "Size By": "גודל לפי",
-    "Facet By": "פיצול לפי",
-    "Color Palette": "ערכת צבעים",
-    "Shape Palette": "ערכת צורות",
-    "Shape palette": "ערכת צורות",
-    "Price Type": "סוג מחיר",
-    "Row Limit": "מגבלת שורות",
     "None": "ללא",
     "Default": "ברירת מחדל",
-    "Bold": "מודגש",
-    "Soft": "רך",
-    "High contrast": "ניגודיות גבוהה",
-    "Earth": "אדמה",
     "Open": "פתוח",
-    "Solid": "מלא",
-    "Mixed": "מעורב",
-    "Grey": "אפור",
     "Price": "מחיר",
     "Price / m²": "מחיר למ\"ר (אלפי ₪)",
     "Price / Room": "מחיר לחדר (מיליוני ₪)",
@@ -248,162 +155,35 @@
     "Date": "תאריך",
     "Value": "ערך",
     "Deals": "עסקאות",
-    "Selected price": "מחיר נבחר",
-    "Apartment type": "סוג דירה",
     "Street": "רחוב",
     "Gush": "גוש",
-    "Deal year": "שנת עסקה",
     "Area": "שטח",
     "Floor": "קומה",
-    "Build year": "שנת בנייה",
-    "Building age": "גיל בניין",
-    "Building floors": "קומות בבניין",
     "Roof": "גג",
     "Auto update": "עדכון אוטומטי",
     "Auto-update": "עדכון אוטומטי",
-    "Auto-update for small datasets (<500 records)": "עדכון אוטומטי לנתונים קטנים (פחות מ-500 רשומות)",
-    "Auto-update city chart": "עדכון גרף אוטומטי",
     "City-wide": "כל העיר",
     "Getting Started": "איך מתחילים",
-    "No Matching Transactions": "לא נמצאו עסקאות מתאימות",
     "No Matching Summary Rows": "לא נמצאו שורות סיכום מתאימות",
     "Tips": "טיפים",
-    "Loaded cities, streets, Gush labels, and the dynamic filter ranges behind the analysis workflow.": "ערים, רחובות, תיאורי גושים וטווחי הסינון הדינמיים שמאחורי הניתוח.",
-    "Refresh metadata": "רענון מטא-דאטה",
-    "Background, data notes, and a short guide carried over from the original Shiny app.": "רקע, הערות נתונים ומדריך קצר שהועברו מאפליקציית Shiny המקורית.",
-    "Area comparison": "השוואת אזורים",
-    "Yearly summary": "סיכום שנתי",
-    "Raw + summary CSV": "CSV גולמי + סיכום",
-    "Search streets or Gush descriptions across all cities, then compare up to 15 Gush areas.": "חפשו רחובות או תיאורי גושים בכל הערים והשוו עד 15 גושים.",
-    "Use Gush Map to choose nearby polygons visually, then compare the selected Gushes here.": "השתמשו במפת הגושים כדי לבחור מצולעים סמוכים ויזואלית, ואז השוו כאן את הגושים שנבחרו.",
-    "Update compare": "עדכון השוואה",
-    "Summary CSV": "CSV סיכום",
-    "Raw CSV": "CSV גולמי",
-    "Compare area selection": "בחירת אזורים להשוואה",
-    "Step 1: Select Areas": "שלב 1: בחירת אזורים",
-    "Pick Gush blocks directly, or type a street name and add the matching Gush areas from the results.": "בחרו גושים ישירות, או הקלידו שם רחוב והוסיפו את הגושים המתאימים מהתוצאות.",
-    "Pick blocks (Gush numbers)": "בחירת גושים",
-    "Search Gush number, city, label, or street": "חיפוש מספר גוש, עיר, תיאור או רחוב",
     "Compare controls": "פקדי השוואה",
-    "Filter the transactions used for each selected Gush before aggregation.": "סננו את העסקאות שנכנסות לכל גוש לפני האגרגציה.",
-    "Filter the transactions used for each selected city before aggregation.": "סננו את העסקאות שנכנסות לכל עיר לפני האגרגציה.",
-    "Y value": "ערך Y",
-    "Statistic": "מדד",
     "Median": "חציון",
-    "Mean": "ממוצע",
     "median": "חציון",
     "mean": "ממוצע",
-    "Color palette": "ערכת צבעים",
-    "Y-axis Variable": "משתנה ציר Y",
-    "Reverse colors": "היפוך צבעים",
-    "Year min": "שנה מ-",
-    "Year max": "שנה עד",
-    "Advanced filters": "מסננים מתקדמים",
-    "Transaction filters": "מסנני עסקאות",
-    "City-level": "רמת עיר",
-    "Yearly trends": "מגמות שנתיות",
-    "Drill-down map": "מפת המשך",
-    "Broad filters": "מסננים רחבים",
-    "City/year summaries. Run explicitly because broad city selections can be expensive.": "סיכומי עיר/שנה. עדכון אוטומטי זמין לבחירות קטנות; לבחירות רחבות לחצו על עדכון גרף.",
-    "Step 1: Select Cities": "שלב 1: בחירת ערים",
-    "Search, pin cities, or start from a preset group.": "חפשו, סמנו ערים או התחילו מקבוצת ברירת מחדל.",
-    "Largest": "הגדולות",
-    "Central": "מרכז",
     "Clear": "ניקוי",
-    "Select Cities to Compare": "בחירת ערים להשוואה",
-    "Search city name": "חיפוש שם עיר",
-    "Step 2: Additional filters": "שלב 2: מסננים נוספים",
-    "Remove outliers": "הסרת חריגים",
-    "Update Analysis": "עדכון ניתוח",
     "Update Plot": "עדכון גרף",
     "Plot": "גרף",
-    "Chart mode": "מצב גרף",
-    "Absolute": "מוחלט",
-    "Index to first year": "אינדקס לשנת בסיס משותפת",
-    "Change from first year": "שינוי משנת בסיס משותפת",
     "Palette": "פלטה",
-    "Reverse color order": "היפוך סדר צבעים",
-    "Show points": "הצגת נקודות",
-    "Point min": "נקודה מינ'",
-    "Point max": "נקודה מקס'",
-    "Smallest marker size for city/year points, scaled by deal count.": "גודל הסמן הקטן ביותר לנקודות עיר/שנה, מותאם לפי מספר עסקאות.",
-    "Largest marker size for city/year points, scaled by deal count.": "גודל הסמן הגדול ביותר לנקודות עיר/שנה, מותאם לפי מספר עסקאות.",
-    "Within-city": "בתוך העיר",
-    "Top / typical / bottom": "גבוהים / טיפוסיים / נמוכים",
-    "Map review": "בדיקה במפה",
-    "Qualified Gushes": "גושים כשירים",
-    "Step 1: Select City": "שלב 1: בחירת עיר",
-    "Step 2: Performance Parameters": "הגדרות ההשוואה",
-    "Step 3: Additional filters": "שלב 3: מסננים נוספים",
-    "Deal ranges": "טווחי עסקאות",
     "Reset": "איפוס",
-    "Deal years from": "שנות עסקה מ-",
-    "Deal years to": "שנות עסקה עד",
-    "Price from (₪m)": "מחיר מ- (מ' ₪)",
-    "Price to (₪m)": "מחיר עד (מ' ₪)",
-    "Area from (m²)": "שטח מ- (מ\"ר)",
-    "Area to (m²)": "שטח עד (מ\"ר)",
-    "Apartment mix": "תמהיל דירות",
-    "Smart rooms": "חדרים חכמים",
-    "Include unknown": "כולל לא ידוע",
     "Unknown": "לא ידוע",
     "Floors": "קומות",
     "Age": "גיל",
-    "Rooms unknown": "חדרים",
-    "Floor unknown": "קומה",
-    "Building floors unknown": "קומות",
-    "Built year unknown": "שנת בנייה",
-    "Age unknown": "גיל",
-    "Building attributes": "מאפייני בניין",
-    "Floor from": "קומה מ-",
-    "Floor to": "קומה עד",
-    "Building floors from": "קומות בבניין מ-",
-    "Building floors to": "קומות בבניין עד",
-    "Built year from": "שנת בנייה מ-",
-    "Built year to": "שנת בנייה עד",
-    "Building age from": "גיל בניין מ-",
-    "Building age to": "גיל בניין עד",
     "Top": "גבוהים",
-    "Typical": "טיפוסיים",
     "Bottom": "נמוכים",
-    "Min deals": "מינימום עסקאות",
-    "Min deals / year": "מינימום עסקאות / שנה",
-    "City comparison only": "ייחודי להשוואת ערים",
-    "Remove price and area outliers": "הסרת חריגי מחיר ושטח",
-    "Tel Aviv": "תל אביב",
-    "City Performance ranks Gush areas inside this city.": "השוואת השינוי השנתי המחושב בגושים בתוך העיר הזו.",
-    "Top, typical, and bottom Gush performers inside one city, matching the original Shiny ranking workflow.": "השוואת מגמות מחירים בגושים באותה עיר ובתקופה משותפת.",
-    "City Performance is a directional screening workflow. Treat rankings as candidates to inspect, not as final investment conclusions.": "הדירוג מתאר שינוי במחירי עסקאות בגוש. הוא מושפע גם מתמהיל הדירות שנמכרו ומכמות הדיווחים.",
-    "Each line is a selected street or Gush area summarized by year.": "כל קו הוא רחוב או גוש שנבחר, מסוכם לפי שנה.",
-    "Comparing nearby areas, checking relative price levels, and spotting diverging trends.": "השוואת אזורים קרובים, בדיקת רמות מחיר יחסיות וזיהוי מגמות שמתפצלות.",
-    "You want to discover the relevant Gush areas from a street name, or compare known blocks side by side.": "כשרוצים למצוא את הגושים הרלוונטיים לפי שם רחוב, או להשוות גושים מוכרים זה לצד זה.",
-    "Each line is a selected city summarized by year.": "כל קו הוא עיר שנבחרה, מסוכמת לפי שנה.",
-    "Broad market comparison, city-level trend checks, and ranking demand or price movement.": "השוואת שוק רחבה, בדיקת מגמות ברמת עיר והשוואת תנועת מחירים.",
-    "You want a macro view before drilling into specific streets or Gush areas.": "כשרוצים מבט מאקרו לפני ירידה לרחובות או גושים ספציפיים.",
-    "After choosing a city, open Gush Map to inspect its internal Gush layout before drilling into areas.": "אחרי בחירת עיר, פתחו את מפת הגושים כדי לבדוק את פריסת הגושים הפנימית לפני ירידה לאזורים.",
-    "Top, typical, and bottom Gush areas inside one city, summarized by year.": "גושים גבוהים, טיפוסיים ונמוכים בתוך עיר אחת, מסוכמים לפי שנה.",
-    "Finding standout neighborhoods, comparing internal city segments, and screening candidates.": "איתור שכונות בולטות, השוואת אזורים בתוך עיר וסינון מועמדים.",
-    "You want the app to identify which Gush areas perform differently within a selected city.": "כשרוצים שהאפליקציה תזהה אילו גושים מתנהגים אחרת בתוך העיר שנבחרה.",
-    "After ranking Gushes, send top or bottom groups to the shared selection and view their locations on Gush Map.": "אחרי דירוג הגושים, שלחו קבוצות גבוהות או נמוכות לבחירה המשותפת וצפו במיקומים שלהן במפת הגושים.",
-    "Load raw deals preview": "טעינת תצוגה מקדימה של עסקאות גולמיות",
-    "Median price (M₪)": "חציון מחיר (מ׳ ₪)",
-    "Median price / m² (k₪)": "חציון מחיר למ\"ר (אלף ₪)",
-    "Median price / room": "חציון מחיר לחדר",
-    "Number of deals": "מספר עסקאות",
-    "Use shown Gushes in Analysis": "השתמש בגושים המוצגים בניתוח",
-    "Use top performers": "השתמש בביצועים הגבוהים",
-    "Use bottom performers": "השתמש בביצועים הנמוכים",
-    "Analysis deals CSV": "CSV עסקאות לניתוח",
-    "Compare summary CSV": "CSV סיכום השוואה",
-    "Compare raw CSV": "CSV גולמי להשוואה",
-    "City comparison summary CSV": "CSV סיכום השוואת ערים",
-    "City comparison raw CSV": "CSV גולמי להשוואת ערים",
-    "City performance summary CSV": "CSV סיכום ביצועי עיר",
-    "City performance raw CSV": "CSV גולמי לביצועי עיר"
+    "Tel Aviv": "תל אביב"
   };
 
   document.addEventListener("DOMContentLoaded", function () {
-    translateStaticDom();
     document.body.dataset.compareHasSelection = "false";
     bindTabs();
     bindControls();
@@ -442,6 +222,8 @@
     if (!validTab(tab)) tab = "analysis";
     if(updateHash && document.body.dataset.activeTab && document.body.dataset.activeTab!==tab) rememberNavigation();
     document.body.dataset.activeTab = tab;
+    byId("share-view").hidden = tab === "valuation";
+    byId("share-view-state").textContent = "";
     renderPilotCoverage();
     if (byId("pilot-address-lookup")) byId("pilot-address-lookup").open = tab === "analysis" && state.analysisMode === "lookup";
     updateNavigationControls();
@@ -460,13 +242,18 @@
     if (updateHash && initialTabFromHash() !== tab) {
       pushNavigation(urlForTab(tab).href, true);
     }
-        updateSelectionSummary();
-        updateCompareSelectionState();
-        if (tab === "compare") scheduleCompareAutoUpdate("tab");
-        if (tab === "city") {
-          scheduleCityFilterOptions();
-          setNotice("city-state", state.cityHasRun ? "City filters are ready. Change filters or click Update Plot." : "Select cities. City Comparison updates automatically when the filtered dataset is small enough.", "ok");
-        }
+    updateSelectionSummary();
+    updateCompareSelectionState();
+    if ((tab === "analysis" || tab === "compare" || tab === "map") &&
+        activeGushSelection().length && state.filterOptionsSignature !== currentFilterOptionsSignature()) {
+      // Comparison resolves gushes nationally. Refresh bounds when entering
+      // or leaving it with a city-specific selection, before auto-updating.
+      scheduleFilterOptions();
+    } else if (tab === "compare") scheduleCompareAutoUpdate("tab");
+    if (tab === "city") {
+      scheduleCityFilterOptions();
+      setNotice("city-state", state.cityHasRun ? "City filters are ready. Change filters or click Update Plot." : "Select cities. City Comparison updates automatically when the filtered dataset is small enough.", "ok");
+    }
     if (tab === "gush") {
       if (!state.gushFilterOptions || state.gushFilterOptionsSignature !== currentGushFilterOptionsSignature()) {
         scheduleGushFilterOptions();
@@ -1651,15 +1438,26 @@
     }
   }
 
-  function buildAnalysisPayload() {
+  function analysisLocation() {
     var gushes = activeGushSelection();
+    var city = byId("city-select").value;
+    if (city && gushes.length) {
+      // A gush can straddle city boundaries. Only the city's original list
+      // identifies local choices; the shared picker also holds search hits
+      // and restored selections from other cities.
+      var local = new Set(state.gushes.map(function (gush) { return String(gush.id); }));
+      if (gushes.some(function (id) { return !local.has(String(id)); })) city = "";
+    }
+    return { city: city, streets: gushes.length ? [] : activeStreetSelection(), gushes: gushes };
+  }
+
+  function buildAnalysisPayload() {
+    var location = analysisLocation();
     var priceType = byId("analysis-price-type").value;
     var payload = {
-      // Gush numbers are national; the backend resolves their cities, including
-      // gushes added from another city's search.
-      city: gushes.length ? "" : byId("city-select").value,
-      streets: gushes.length ? [] : activeStreetSelection(),
-      gushes: gushes,
+      city: location.city,
+      streets: location.streets,
+      gushes: location.gushes,
       filters: buildFilters("analysis"),
       y_variable: yVariableForPriceType(priceType),
       price_type: priceType,
@@ -1775,7 +1573,8 @@
 
   function closeSelectedDeal() {
     var entry=(window.history.state || {}).nadlan || {};
-    if(entry.index && entry.parentTab==="analysis" && entry.parentMode===state.analysisMode && !entry.parentDeal){
+    if (entry.index && !entry.parentDeal && (entry.parentTab === "valuation" ||
+        (entry.parentTab === "analysis" && entry.parentMode === state.analysisMode))) {
       window.history.back();return;
     }
     var chartOrigin=state.analysisMode==="chart" && state.latestAnalysisRows.length;
@@ -1794,11 +1593,12 @@
   }
 
   function bindWorkspaceActions() {
+    window.initValuation({postJson, dealUrl, escapeHtml, formatDealDate, formatNumber, setNotice});
     document.body.dataset.analysisMode=state.analysisMode;
     byId("navigation-back").addEventListener("click",function(){window.history.back();});
     byId("navigation-home").addEventListener("click",function(){showMainView(true);});
     var area=document.createElement("section");area.id="analysis-area-selection";area.setAttribute("aria-label","בחירת אזור לניתוח");
-    area.innerHTML='<div id="analysis-search-entry" class="address-search-alternative"><button id="open-address-search" type="button" hidden><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"></circle><path d="m15 15 6 6"></path></svg>חיפוש לפי כתובת</button><span>מצאו עסקאות לפי רחוב ומספר בית</span></div>';
+    area.innerHTML='<div id="analysis-search-entry" class="address-search-alternative"><button id="open-address-search" type="button" hidden><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"></circle><path d="m15 15 6 6"></path></svg>חיפוש לפי כתובת</button></div>';
     area.querySelector("#open-address-search").addEventListener("click",function(){
       var city=byId("city-select").value;
       if(city && city!==byId("address-lookup-city").value){
@@ -1830,6 +1630,23 @@
     byId("share-view").addEventListener("click", shareCurrentView);
     byId("lookup-analyze-address").addEventListener("click", function () { openLookupContext("building"); });
     byId("lookup-analyze-street").addEventListener("click", function () { openLookupContext("street"); });
+    byId("lookup-valuation").addEventListener("click", function () {
+      var request = state.lookupRequest;
+      var addresses = new Set(state.lookupData.rows.map(row => row.reference_address).filter(Boolean));
+      activateTab("valuation", true);
+      var panel = byId("panel-valuation");
+      var input = panel.querySelector(".city-search-input");
+      if (input) input.value = "";
+      byId("valuation-city").value = request.city;
+      var address = byId("valuation-address");
+      var single = addresses.size === 1 && state.lookupData.rows[0].reference_address;
+      address.value = single && !single.includes(" / ") ? single : request.address;
+      ["area", "rooms", "floor", "build-year"].forEach(id => { byId("valuation-" + id).value = ""; });
+      byId("valuation-kind").value = "apartment";
+      address.dispatchEvent(new Event("input", {bubbles: true}));
+      address.focus({preventScroll: true});
+      window.scrollTo(0, 0);
+    });
     byId("lookup-map").addEventListener("click", function () { openLookupContext("map"); });
     byId("selected-deal").addEventListener("click", function (event) {
       var button = event.target.closest("[data-deal-action]");
@@ -1882,7 +1699,7 @@
       button.addEventListener("keydown", function (event) {
         if (["ArrowLeft", "ArrowRight", "Home", "End"].indexOf(event.key) < 0) return;
         event.preventDefault();
-        var tabs = Array.from(document.querySelectorAll('.tab'));
+        var tabs = Array.from(document.querySelectorAll('.tab:not([hidden])'));
         var index = tabs.indexOf(button);
         index = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowLeft" ? 1 : -1) + tabs.length) % tabs.length;
         tabs[index].focus(); activateTab(tabs[index].dataset.tab, true);
@@ -1914,7 +1731,7 @@
   }
 
   async function runAddressLookup() {
-    if (!validateAddressLookup()) return;
+    if (byId("run-address-lookup").disabled || !validateAddressLookup()) return;
     var request = lookupPayload();
     if(!state.restoringNavigation)pushNavigation(cleanAnalysisUrl());
     state.analysisMode="lookup";
@@ -1926,7 +1743,7 @@
     document.body.dataset.analysisMode="lookup";
     byId("address-lookup-results").innerHTML = "";
     setBusy("run-address-lookup", true);
-    setNotice("address-lookup-state", pilotActive() ? "מחפש עסקאות בשני המקורות…" : "מחפש עסקאות במאגר הפעיל…", "loading");
+    setNotice("address-lookup-state", "מחפש עסקאות במאגר הפעיל…", "loading");
     try {
       var response = await postJson("api/address-lookup", request);
       if (requestId !== state.lookupRequestId) return;
@@ -1943,22 +1760,39 @@
     } finally { if (requestId === state.lookupRequestId) setBusy("run-address-lookup", false); }
   }
 
+  function lookupSummary(rows, dates) {
+    var full = rows.filter(row => row.sale_portion === 1).length;
+    var partial = rows.filter(row => row.sale_portion > 0 && row.sale_portion < 1).length;
+    var unknown = rows.length - full - partial;
+    return [
+      rows.length === 1 ? "דיווח אחד" : formatNumber(rows.length) + " דיווחים",
+      dates === 1 ? "תאריך אחד" : formatNumber(dates) + " תאריכים",
+      full && "נכס שלם " + formatNumber(full),
+      partial && "חלק מנכס " + formatNumber(partial),
+      unknown && "חלק לא ידוע " + formatNumber(unknown)
+    ].filter(Boolean).join(" · ");
+  }
+
   function renderLookupResults(data) {
     var rows = (data.rows || []).slice().reverse();
     byId("lookup-actions").hidden = !rows.length;
-    setNotice("address-lookup-state", rows.length ? "נמצאו " + formatNumber(data.counts.records) + " רשומות ב־" + data.counts.distinct_dates + " תאריכים. דיווחים מקבילים שתואמו מוצגים יחד." :
-      "לא נמצאה התאמה. נסו להסיר את הקומה או להרחיב את השנים. כתובת חסרה במקור יכולה למנוע איתור; אין בכך הוכחה שלא היו עסקאות.", rows.length ? "ok" : "warning");
+    var city = state.meta.cities.find(item => item.id === state.lookupRequest.city);
+    var coverage = city && city.coverage;
+    var empty = coverage && coverage.rows && coverage.rows === coverage.missing_address ?
+      "ב" + city.name + " יש " + formatNumber(coverage.rows) + " דיווחים במאגר, כולם ללא כתובת. אפשר לנתח לפי גוש." :
+      "לא נמצאה התאמה. נסו להסיר את הקומה או להרחיב את השנים. ייתכנו עסקאות שכתובתן חסרה.";
+    setNotice("address-lookup-state", rows.length ? lookupSummary(rows, data.counts.distinct_dates) : empty, rows.length ? "ok" : "warning");
     byId("address-lookup-results").innerHTML = rows.map(function (row) {
       var price = row.price_ils == null ? "מחיר לא ידוע" : formatNumber(row.price_ils) + " ₪";
       var share = row.sale_portion == null ? "חלק לא ידוע" : formatNumber(row.sale_portion * 100) + "% מהנכס";
-      var details = [["מקור", row.source], ["גוש / חלקה / תת־חלקה", row.gush_code], ["בסיס קישור", row.link],
-        ["שנת בנייה", row.build_year], ["סתירות ומגבלות", row.conflicts]];
+      var details = [["מקור", row.source], ["גוש / חלקה / תת־חלקה", row.gush_code], ["שיוך כתובת", row.link || pilotTableValue(row, "location_basis")],
+        ["שנת בנייה", row.build_year], ["סתירות ומגבלות", row.conflicts]].filter(field => field[1] != null);
       if (row.legacy_area !== null) details.push(["דיווח מקביל — שטח / חדרים / שנת בנייה", [row.legacy_area,row.legacy_rooms,row.legacy_build_year].map(valueOrDash).join(" / ")]);
       return '<article class="address-result"><header><time dir="ltr">' + escapeHtml(formatDealDate(row.date)) + '</time><strong dir="ltr">' + escapeHtml(price) + '</strong></header>' +
         '<h3>' + escapeHtml(row.reference_address || "כתובת ייחוס חסרה") + '</h3><p class="history-facts">' +
-        escapeHtml([valueOrDash(row.area) + " מ״ר",valueOrDash(row.rooms) + " חדרים","קומת ייחוס: " + valueOrDash(row.reference_floor),share].join(" · ")) + '</p>' +
+        escapeHtml([valueOrDash(row.area) + " מ״ר",valueOrDash(row.rooms) + " חדרים","קומה " + valueOrDash(row.reference_floor),share].join(" · ")) + '</p>' +
         '<a href="' + escapeHtml(dealUrl(row.city,row.source_id)) + '">פרטי העסקה והיסטוריית הנכס</a>' +
-        '<details><summary>מקור, התאמה והבדלים בין דיווחים</summary><dl>' + details.map(function (field) {
+        '<details><summary>מקור הדיווח ושיוך הכתובת</summary><dl>' + details.map(function (field) {
           return '<dt>' + escapeHtml(field[0]) + '</dt><dd>' + escapeHtml(valueOrDash(field[1])) + '</dd>';
         }).join("") + '</dl></details></article>';
     }).join("");
@@ -2139,15 +1973,15 @@
     var payload=payloadForDownload(kind);
     activateTab("downloads",true);
     var target=byId("export-preview");target.hidden=false;
-    var scope=kind.indexOf("city-")===0?"city":kind.indexOf("gush-")===0?"gush":kind.indexOf("compare-")===0?"compare":"analysis";
+    var scope = exportScope;
     var filters=payload.filters || {};
     var labelsByKey={deal_year_range:"שנים",price_range:"מחיר במיליוני ₪",price_per_m2_range:"מחיר למ״ר באלפי ₪",area_range:"שטח במ״ר",floor_range:"קומה",building_floors_range:"קומות בבניין",built_year_range:"שנת בנייה",building_age_range:"גיל בניין",rooms:"חדרים",apartment_types:"סוג נכס",address:"כתובת",sale_portion:"חלק נמכר",data_completeness:"זמינות מידע",location_basis:"בסיס שיוך"};
     var values={full:"מכירה מלאה",partial:"מכירה חלקית",unknown:"חלק לא ידוע",all:"הכול",verified:"התאמה מחמירה",with_address:"יש כתובת",with_floor:"יש קומה",with_address_and_floor:"יש כתובת וקומה"};
     var details=Object.keys(filters).filter(function(k){return k!=="include_unknown";}).map(function(k){var v=filters[k];if(k==="rooms")return "חדרים: "+roomSelectionText(filterControlId(scope,"rooms-select"));return (labelsByKey[k]||k)+": "+(Array.isArray(v)?v.map(function(x){return x==null?"ללא הגבלה":x;}).join(" / "):(values[v]||v));});
     var unknownLabels={rooms:"חדרים",floor:"קומה",build_floors:"קומות בבניין",build_year:"שנת בנייה",building_age:"גיל בניין"};
     details.push("שדות חסרים שנכללים: "+Object.keys(filters.include_unknown || {}).filter(function(k){return filters.include_unknown[k];}).map(function(k){return unknownLabels[k]||k;}).join(", "));
-    if(payload.min_deals_per_year)details.push("לפחות "+payload.min_deals_per_year+" עסקאות לכל עיר ושנה");
-    if(payload.min_deals_per_gush)details.push("לפחות "+payload.min_deals_per_gush+" עסקאות בכל שנת קצה; שנת איסוף חלקית: "+(payload.include_partial_year?"כלולה":"לא כלולה"));
+    if(payload.min_deals_per_year)details.push("לפחות "+payload.min_deals_per_year+" ערכים תקינים לכל יישוב ושנה");
+    if(payload.min_deals_per_gush)details.push("לפחות "+payload.min_deals_per_gush+" ערכים תקינים בכל שנת קצה, שנת איסוף חלקית: "+(payload.include_partial_year?"כלולה":"לא כלולה"));
     if(payload.statistic)details.push("מדד: "+translateUiText(payload.statistic));
     details.push("משתנה: "+translateUiText(yLabel(payload.y_variable || payload.yvar || "price_millions")));
     var area=[cityNameForId(payload.city),(payload.cities||[]).map(cityNameForId).join(", "),(payload.streets||[]).join(", "),(payload.gushes||[]).join(", ")].filter(Boolean).join(" · ");
@@ -2155,7 +1989,10 @@
       '<p>הסרת חריגים: '+(payload.remove_price_outliers?"מחיר ":"")+(payload.remove_area_outliers?"שטח":"")+(!payload.remove_price_outliers&&!payload.remove_area_outliers?"ללא":"")+'</p>'+
       '<p>המסננים האלה נלקחו ממסך '+escapeHtml(translateUiText({analysis:"Analysis Deals",compare:"Compare Areas",city:"City Comparison",gush:"City Performance"}[scope]))+'. הקובץ כולל את כל השורות המתאימות; מספר השורות המדויק יוצג אחרי ההורדה.</p>'+
       '<button id="export-confirm" type="button">הורדת CSV</button> <button id="export-metadata" class="secondary" type="button" hidden>הורדת פרטי המקור והמסננים (JSON)</button>';
-    byId("export-confirm").addEventListener("click",function(){downloadCsv(kind,payload);});
+    byId("export-confirm").addEventListener("click", async function () {
+      this.disabled = true;
+      try { await downloadCsv(kind, payload); } finally { this.disabled = false; }
+    });
     byId("export-metadata").addEventListener("click",function(){downloadJson(state.lastExport,"nadlan_export_context.json");});
     target.scrollIntoView({block:"start"});
   }
@@ -2215,11 +2052,32 @@
     return saved;
   }
 
+  function canResume(view) {
+    if (view.tab === "valuation") {
+      return Object.keys(view.controls).filter(id => id.startsWith("valuation-")).every(id => {
+        var input = byId(id);
+        return input && view.controls[id] === (input.type === "checkbox" ? input.checked : input.value);
+      });
+    }
+    if (view.tab !== "analysis" || view.mode !== "lookup" || !view.lookup || !state.lookupData) return false;
+    var form = lookupPayload();
+    return Object.keys(form).every(key => form[key] === view.lookup[key] && form[key] === state.lookupRequest[key]);
+  }
+
   async function restoreSharedView(providedView) {
     var saved;
     try { saved=providedView || readSharedView(); } catch(error){state.restoringView=false;setNotice("analysis-state","לא ניתן לשחזר את הקישור: "+error.message,"warning");return;}
     if(!saved){state.restoringView=false;return;}
     saved.tab=initialTabFromHash();
+    // A drill-down leaves its parent intact. Returning to it needs no metadata,
+    // city comparison or chart requests, and keeps the user's exact selection.
+    if (providedView && canResume(saved)) {
+      renderSelectedDeal(null);
+      state.analysisMode = saved.mode;
+      document.body.dataset.analysisMode = saved.mode;
+      activateTab(saved.tab, false);
+      return;
+    }
     state.restoringNavigation=true;
     renderSelectedDeal(null);
     state.analysisMode=saved.mode || "chart";
@@ -2266,7 +2124,7 @@
     state.lookupBound = true;
     panel.hidden = false;
     byId("address-lookup-scope").textContent = pilotActive() ?
-      "החיפוש בשני המקורות, כולל מכירות חלקיות, ללא מסנני הניתוח. כתובת וקומה שהושלמו לפי מזהה נכס מסומנות כפרטי ייחוס." :
+      "החיפוש כולל מכירות חלקיות, ללא מסנני הניתוח. מקור הכתובת והקומה מופיע בכל תוצאה." :
       "החיפוש במאגר מידע לעם — התמנון, ללא מסנני הניתוח. נתוני רשות המסים החדשים אינם פעילים בגרסה זו.";
     byId("open-address-search").hidden=false;
     setOptions(byId("address-lookup-city"), majorCityFirstOptions(state.meta.cities), false);
@@ -2283,7 +2141,12 @@
 
   function setupPilotControls() {
     setupAddressLookup();
-    if (!pilotActive()) return;
+    byId("tab-valuation").hidden = !pilotActive();
+    byId("lookup-valuation").hidden = !pilotActive();
+    if (!pilotActive()) {
+      if (document.body.dataset.activeTab === "valuation") activateTab("analysis", true);
+      return;
+    }
     if (!state.pilotDiscoveryDefaultsSet) {
       byId("remove-price-outliers").checked = false;
       byId("remove-area-outliers").checked = false;
@@ -2316,7 +2179,7 @@
       ["roof-select", "new-project-select"].forEach(function (name) {
         var select = byId(filterControlId(scope, name));
         select.disabled = true;
-        select.title = "המידע אינו ידוע במקור הפיילוט";
+        select.title = "המידע חסר במקור הפעיל";
         var control = document.querySelector('[data-select="' + select.id + '"]');
         if (control) control.querySelectorAll("button").forEach(function (button) { button.disabled = true; });
       });
@@ -2325,30 +2188,33 @@
       byId(id).addEventListener("change", renderPilotCoverage);
     });
     if (window.NadlanLayout) window.NadlanLayout.refreshAvailability();
-    byId("dataset-about").textContent = "כרגע האתר כולל פיילוט של 20 ערים, המבוסס על גרסה " + state.meta.source.version +
-      " של נתוני רשות המסים. בניתוח מוצגות כברירת מחדל עסקאות מגורים של נכס שלם. הנתונים הם עותק מקומי ואינם מתעדכנים אוטומטית.";
+    byId("dataset-about").textContent = "במאגר הפעיל " + formatNumber(state.meta.cities.length) +
+      " יישובים. מקור הנתונים הוא רשות המסים, גרסה " + state.meta.source.version +
+      ". ברירת המחדל בניתוח היא מכירות מלאות של נכסי מגורים. הנתונים אינם מתעדכנים אוטומטית.";
   }
 
   function renderPilotCoverage() {
-    if (!pilotActive() || !byId("pilot-banner")) return;
-    var cities = state.meta.cities || [];
+    if (!pilotActive()) return;
     var tab = document.body.dataset.activeTab;
-    var ids = tab === "city" ? selectedValues(byId("city-comparison-select")) :
-      (tab === "gush" || tab === "analysis" ? [byId(tab === "gush" ? "gush-city-select" : "city-select").value] : []);
-    if(tab==="analysis" && document.body.dataset.analysisMode==="lookup" && state.lookupRequest)ids=[cityIdForName(state.lookupRequest.city)];
-    if(tab==="analysis" && document.body.dataset.analysisMode==="detail" && state.selectedDeal)ids=[cityIdForName(state.selectedDeal.city)];
-    var selected = cities.filter(function (city) { return ids.indexOf(city.id) !== -1; });
-    var source = state.meta.source;
-    var brief = selected.length === 1 ? (function () {
-      var city = selected[0], c = city.coverage || {};
-      return city.name + ' · עסקאות עד ' + formatDealDate(c.max_date) + ' · ללא כתובת: ' + formatNumber(c.missing_address) +
-        ' · ללא קומה: ' + formatNumber(c.missing_floor) + ' (מתוך ' + formatNumber(c.rows) + ' רשומות מגורים לפני סינון)';
-    })() : (selected.length ? selected.length + ' ערים נבחרו; ' : '') + 'הכיסוי שונה בין הערים — הפירוט בלשונית כיסוי ואיכות הנתונים.';
+    if (tab === "metadata" && window.NadlanCoverage && state.renderedCoverage !== state.meta) {
+      window.NadlanCoverage.render(state.meta);
+      state.renderedCoverage = state.meta;
+    }
     var banner = byId("pilot-banner");
+    banner.hidden = true;
+    if (!["analysis", "city", "gush"].includes(tab)) return;
+    var ids = tab === "city" ? selectedValues(byId("city-comparison-select")) :
+      [byId(tab === "gush" ? "gush-city-select" : "city-select").value];
+    if (tab === "analysis" && document.body.dataset.analysisMode === "lookup" && state.lookupRequest) ids = [cityIdForName(state.lookupRequest.city)];
+    if (tab === "analysis" && document.body.dataset.analysisMode === "detail" && state.selectedDeal) ids = [cityIdForName(state.selectedDeal.city)];
+    if (!ids.length) return;
+    var city = ids.length === 1 && state.meta.cities.find(item => item.id === ids[0]);
+    var c = city && city.coverage;
+    var brief = c ? city.name + " · עסקה אחרונה " + formatDealDate(c.max_date) +
+      " · עם כתובת " + formatNumber(c.rows - c.missing_address) + " מתוך " + formatNumber(c.rows) :
+      ids.length + " יישובים · תאריכי הדיווח שונים בין היישובים";
+    banner.innerHTML = escapeHtml(brief) + ' · <a href="#metadata">פירוט</a>';
     banner.hidden = false;
-    banner.innerHTML = '<strong>' + escapeHtml("גרסאות לעם · גרסה " + source.version) + '</strong> · ' +
-      escapeHtml(brief) + ' · <a href="#metadata">כיסוי ואיכות הנתונים</a> · <a href="#about">על המקורות וההתאמות</a>';
-    if (window.NadlanCoverage) window.NadlanCoverage.render(state.meta);
   }
 
   function buildFilters(scope) {
@@ -2447,7 +2313,8 @@
     var summary = byId("analysis-chart-summary");
     if (summary) {
       summary.hidden = false;
-      summary.textContent = "גרף הניתוח · " + formatNumber(points.length) + " עסקאות מוצגות מתוך " + formatNumber(data.counts && data.counts.filtered_rows) + " עם מדד מחיר תקין · " +
+      var address = state.successfulAnalysisPayload?.filters?.address;
+      summary.textContent = (address || "גרף הניתוח") + " · " + formatNumber(points.length) + " עסקאות מוצגות מתוך " + formatNumber(data.counts && data.counts.filtered_rows) + " עם מדד מחיר תקין · " +
         formatDealDate(data.summary && data.summary.date_min) + " – " + formatDealDate(data.summary && data.summary.date_max) +
         " · לפי המסננים בעדכון האחרון";
     }
@@ -2493,28 +2360,28 @@
     }
     chart.hidden = false;
     chart.className = "chart chart-guide";
-    var hasAttemptedAnalysis = data && Object.prototype.hasOwnProperty.call(data, "table_rows");
-    var hasUnplottableDeals = data && data.insights && data.insights.matching_deals > 0;
-    var title = hasUnplottableDeals ? "אין נתונים מתאימים לתצוגה הזו" : hasAttemptedAnalysis ? "לא נמצאו עסקאות מתאימות" : "איך מתחילים";
-    var intro = hasUnplottableDeals ? "נמצאו עסקאות, אך חסרים ערכי מחיר או שנה לתצוגה שנבחרה. נסו מדד מחיר אחר או את תצוגת היקף העסקאות." : hasAttemptedAnalysis ?
-      "הרחיבו את הבחירה או שחררו מסננים, ואז עדכנו את הניתוח שוב." :
-      "השתמשו באזור הגרף כרשימת בדיקה עד שהפיזור מוכן.";
-    chart.innerHTML = '<div class="chart-guide-content">' +
-      '<h3>' + escapeHtml(title) + "</h3>" +
-      '<p>' + escapeHtml(intro) + "</p>" +
-      "<ol>" +
-      '<li><strong>בחרו עיר</strong> או השתמשו בכפתור "אקראי"</li>' +
-      '<li><strong>בחרו נכסים</strong> בעזרת חיפוש רחובות, בחירת גושים, הרחבת גושים לרחובות, או בחירה ויזואלית בטאב "מפת גושים".</li>' +
-      "<li><strong>כוונו מסננים</strong> לפי שנה, מחיר, שטח, חדרים, קומה, סטטוס פרויקט וחריגים.</li>" +
-      '<li>לחצו על הכפתור <strong>"עדכון ניתוח"</strong> כדי לצייר גרף פיזור והפקת טבלה של העסקאות.</li>' +
-      "</ol>" +
-      '<div class="chart-guide-tips"><strong>טיפים</strong><ul>' +
-      "<li>השתמשו בחיפוש רחוב כשלא ידוע איזה גוש מכיל אותו.</li>" +
-      '<li>בטאב "מפת גושים" אפשר לראות את מיקום הגושים על מפת רחובות ולבחור אותם בלחיצה.</li>' +
-      "<li>איפוס חכם בוחר מספרי חדרים נפוצים לבחירה הנוכחית.</li>" +
-      "<li>אחרי שהגרף מופיע, לחצו על נקודה כדי לבדוק את פרטי העסקה.</li>" +
-      "</ul></div>" +
-      "</div>";
+    var title = "בחרו רחוב או גוש כדי לראות עסקאות";
+    var text = "אפשר לבחור גם במפה. לחצו על נקודה בגרף כדי לפתוח את פרטי המכירה.";
+    if (data && data.insights && data.insights.matching_deals > 0) {
+      var info = data.insights;
+      var mode = byId("analysis-view-mode").value;
+      title = "אין מספיק נתונים לתצוגה הזו";
+      if (mode === "repeat") {
+        text = "נדרשים לפחות " + info.repeat_sales_index.min_pairs + " זוגות של מכירות חוזרות, עם לפחות " +
+          info.repeat_sales_index.min_year_pairs + " זוגות בכל שנת השוואה. נסו להרחיב את האזור.";
+      } else if (mode === "adjusted") {
+        text = "לתיקון לפי מאפייני הדירות נדרשות לפחות " + info.adjusted_index.min_prices +
+          " עסקאות מתאימות בשתי שנים לפחות, עם " + info.adjusted_index.min_year_prices + " עסקאות לפחות בכל שנה.";
+      } else if (mode === "segments") {
+        text = "נדרשים לפחות " + info.segments.min_prices + " מחירים מתאימים בקבוצה. נסו מאפיין אחר או אזור רחב יותר.";
+      } else {
+        text = "חסרים מחירים או תאריכים מתאימים. נסו מדד מחיר אחר או עברו להיקף העסקאות.";
+      }
+    } else if (data && data.table_rows) {
+      title = "לא נמצאו עסקאות מתאימות";
+      text = "הרחיבו את הבחירה או הסירו מסננים ועדכנו את הניתוח.";
+    }
+    chart.innerHTML = '<div class="chart-guide-content"><h3>' + escapeHtml(title) + "</h3><p>" + escapeHtml(text) + "</p></div>";
   }
 
   function analysisFacetGroups(points, enabled) {
@@ -2675,7 +2542,7 @@
         points.push(point);
       });
       var flags=points.map(function(point){
-        var low=point.low_sample || (point.n_deals != null && Number(point.n_deals)<10);
+        var low=point.low_sample || ((point.n_valid ?? point.n_deals) != null && Number(point.n_valid ?? point.n_deals)<10);
         var partial=Number(point.year)>=partialYear;
         if(!point.gap && low)lowCount++;
         if(!point.gap && partial)partialCount++;
@@ -2687,7 +2554,7 @@
         x: points.map(function(point){return point.date || point.year;}),
         y: points.map(function(point){return point.y;}),
         text: points.map(function(point,i){return escapeHtml(item.label)+"<br>שנה: "+valueOrDash(point.year)+
-          "<br>עסקאות: "+formatNumber(point.n_deals)+"<br>ערך: "+formatNumber(point.y)+
+          "<br>בחישוב "+formatNumber(point.n_valid ?? point.n_deals)+" מתוך "+formatNumber(point.n_deals)+"<br>ערך: "+formatNumber(point.y)+
           (point.base_year ? "<br>שנת בסיס משותפת: "+point.base_year : "")+
           (flags[i].low?"<br>מעט עסקאות — בדקו את התמהיל":"")+(flags[i].partial?"<br>שנת איסוף חלקית":"");}),
         hovertemplate: "%{text}<extra></extra>",
@@ -2699,7 +2566,7 @@
     });
     var note=byId(targetId+"-coverage-note");
     if(!note){note=document.createElement("p");note.id=targetId+"-coverage-note";note.className="coverage-note";chart.before(note);}
-    note.textContent="כל נקודה מסכמת עסקאות שונות באותה שנה; שינוי בתמהיל עשוי להשפיע על המחיר. גודל הנקודה יחסי למספר העסקאות בתוך כל סדרה."+
+    note.textContent="הרכב הדירות שנמכרו בשנה מסוימת משפיע על המחיר. גודל הנקודה משקף את מספר העסקאות שנכללו בחישוב בתוך הסדרה."+
       (lowCount?" עיגול חלול מסמן מעט עסקאות; המספר המדויק מוצג בריחוף.":"")+
       (partialCount?" מעוין חלול מסמן שנת איסוף חלקית.":"")+" שנים ללא נתונים נשארות כרווח בקו.";
     addOverlayTraces(traces, overlays || {});
@@ -3359,7 +3226,7 @@
   function pilotTableValue(row, key) {
     var value = row[key];
     if (!pilotActive()) return value;
-    if (key === "location_basis") return ({strict_transaction: "התאמת עסקה מחמירה", property_reference: "ייחוס לפי מזהה — לא אומת לעסקה", govmap_transaction: "אותה עסקה ב־GovMap", govmap_property: "אותה דירה ב־GovMap — לא אומת לעסקה", govmap_building: "אותה חלקה ב־GovMap — כתובת הבניין בלבד", unmatched: "ללא שיוך", legacy_record: "כתובת וקומה בדיווח מידע לעם — התמנון"})[value] || "ללא שיוך";
+    if (key === "location_basis") return ({strict_transaction: "התאמת עסקה מחמירה", property_reference: "ייחוס לפי מזהה — לא אומת לעסקה", govmap_transaction: "אותה עסקה ב־GovMap", govmap_property: "ייחוס לפי מזהה ב־GovMap — לא אומת לעסקה", govmap_building: "אותה חלקה ב־GovMap — כתובת הבניין בלבד", unmatched: "ללא שיוך", legacy_record: "כתובת וקומה בדיווח מידע לעם — התמנון"})[value] || "ללא שיוך";
     if (key === "legacy_match") return value === "strict_transaction" ? "התאמת עסקה מאומתת" : "ללא התאמה מאומתת";
     if (key === "quality_flags") {
       if (row.location_basis === "legacy_record") return "לפי הרשומה הישנה; חלק המכירה אינו ידוע";
@@ -3613,7 +3480,11 @@
   function renderSelectedDeal(row, skipHistory) {
     var target = byId("selected-deal");
     state.selectedDeal = row;
-    if(row)document.body.dataset.analysisMode=state.analysisMode === "chart" && state.latestAnalysisRows.length ? "chart" : "detail";
+    var fromValuation = ((window.history.state || {}).nadlan || {}).parentTab === "valuation";
+    if (row) {
+      document.body.dataset.analysisMode = !fromValuation && state.analysisMode === "chart" && state.latestAnalysisRows.length ? "chart" : "detail";
+      renderPilotCoverage();
+    }
     updateNavigationControls();
     if (byId("property-history-chart") && window.Plotly) Plotly.purge(byId("property-history-chart"));
     state.dealRequestId = (state.dealRequestId || 0) + 1;
@@ -3642,7 +3513,7 @@
       '<h3>' + escapeHtml(row.address || row.street || "כתובת לא ידועה") + '</h3><time dir="ltr">' + escapeHtml(formatDealDate(row.date)) + '</time></div>' +
       (amount == null ? '<strong class="deal-price">מחיר לא ידוע</strong></header>' :
         '<strong class="deal-price" dir="ltr">' + escapeHtml(formatNumber(amount)) + ' ₪</strong></header>') +
-      '<div class="deal-navigation"><button data-deal-action="back" class="secondary" type="button">' + (state.analysisMode === "chart" && state.latestAnalysisRows.length ? 'סגירת פרטי העסקה וחזרה לגרף' : (state.analysisMode === 'lookup' && state.lookupData ? 'חזרה לתוצאות החיפוש' : 'לתצוגה הראשית')) + '</button><button data-deal-action="building" class="secondary" type="button">כל העסקאות בבניין</button><button data-deal-action="map" class="secondary" type="button">הגוש במפה</button></div>' +
+      '<div class="deal-navigation"><button data-deal-action="back" class="secondary" type="button">' + (fromValuation ? 'חזרה לאומדן' : state.analysisMode === "chart" && state.latestAnalysisRows.length ? 'סגירת פרטי העסקה וחזרה לגרף' : (state.analysisMode === 'lookup' && state.lookupData ? 'חזרה לתוצאות החיפוש' : 'לתצוגה הראשית')) + '</button><button data-deal-action="building" class="secondary" type="button">כל העסקאות בבניין</button><button data-deal-action="map" class="secondary" type="button">הגוש במפה</button></div>' +
       '<dl class="deal-stats">' + fields.map(fieldMarkup).join("") + '</dl>' +
       (suspect.length ? '<p class="deal-location-note">' + escapeHtml(suspect.join(" · ") + ". הערכים נשמרו כפי שדווחו במקור.") + '</p>' : '') +
       (row.location_basis === "property_reference" || row.location_basis === "govmap_property" ? '<p class="deal-location-note">הכתובת והקומה משויכות לפי מזהה נכס; לא אומתו לעסקה זו.</p>' : '') +
@@ -3694,6 +3565,9 @@
     if (!target) return;
     var rows = [data.deal].concat(data.related || []);
     var visibleRows = historyPresentationRows(rows);
+    var areas = Array.from(new Set(visibleRows.map(row => row.area).filter(n => n > 0))).sort((a, b) => a - b);
+    var areaNote = areas.length > 1 ? "השטח המדווח נע בין " + formatNumber(areas[0]) + " ל־" +
+      formatNumber(areas[areas.length - 1]) + " מ״ר. השוואת המחירים דורשת זהירות." : "";
     var groups = groupHistoryDates(visibleRows);
     var plotted = new Set(state.latestAnalysisRows.map(function (row) { return row.record_id; }));
     var outside = state.latestAnalysisRows.length && rows.some(function (row) {
@@ -3702,6 +3576,7 @@
     target.innerHTML = '<div class="history-heading"><h4>היסטוריית הנכס לפי תאריך</h4><span>' +
       escapeHtml(data.distinct_dates + " תאריכי עסקה") + '</span></div>' +
       '<p class="history-scope">לפי אותו גוש/חלקה/תת־חלקה, ללא מסנני הניתוח. זהות הדירה לאורך השנים אינה מאומתת.</p>' +
+      (areaNote ? '<p class="deal-location-note">' + escapeHtml(areaNote) + '</p>' : '') +
       (outside ? '<p class="history-outside">בהיסטוריה יש רשומות שאינן בגרף הניתוח הנוכחי. גרף הנכס שלהלן מציג את כולן.</p>' : '') +
       '<div class="history-dates">' + groups.map(function (group) {
         return '<article class="history-date"><header><time dir="ltr">' + escapeHtml(formatDealDate(group.date)) + '</time>' +
@@ -3903,7 +3778,7 @@
     var groupsCopy = "מציג " + valueOrDash(selection.top_count) + " גבוהים, " + valueOrDash(selection.typical_count) + " טיפוסיים ו-" + valueOrDash(selection.bottom_count) + " נמוכים";
     var period = data.comparison_period || {};
     var basisCopy = "תקופה משותפת: " + valueOrDash(period.first_year) + "–" + valueOrDash(period.last_year) +
-      ". כל נקודה = " + selectedOptionText("gush-statistic") + "; לפחות " + valueOrDash(thresholds.min_deals_per_gush) + " עסקאות בכל אחת משתי שנות הקצה.";
+      ". כל נקודה = " + selectedOptionText("gush-statistic") + "; לפחות " + valueOrDash(thresholds.min_deals_per_gush) + " ערכים תקינים בכל אחת משתי שנות הקצה.";
     basisCopy += " הדירוג לפי שינוי שנתי מחושב (CAGR): היחס בין הערך האחרון לראשון בחזקת 1/מספר השנים, פחות 1. שינוי בתמהיל העסקאות עשוי להשפיע; זה אינו מדד תשואה לדירה.";
     infoTarget.innerHTML = '<strong>מגמות מחירים בתקופה משותפת</strong><span>' + escapeHtml(selectedCopy) + "</span><span>" + escapeHtml(groupsCopy) + "</span><span>" + escapeHtml(basisCopy) + "</span>";
   }
@@ -4032,7 +3907,7 @@
 
   function cityPointSizes(points, range) {
     range = range || [6, 6];
-    var values = (points || []).map(function (point) { return Number(point.n_deals); });
+    var values = (points || []).map(function (point) { return Number(point.n_valid ?? point.n_deals); });
     var numeric = values.filter(Number.isFinite);
     if (!numeric.length) return range[0];
     var min = Math.min.apply(null, numeric);
@@ -4093,8 +3968,8 @@
       return;
     }
     var cards = [
-      ["ערים", meta.data_summary && meta.data_summary.city_count],
-      ["שורות", meta.data_summary && meta.data_summary.total_city_rows],
+      ["יישובים", meta.data_summary && meta.data_summary.city_count],
+      ["דיווחים", meta.data_summary && meta.data_summary.total_city_rows],
       ["סוגי דירות", (meta.apartment_types || []).length],
       ["רחובות שנטענו", state.streets.length],
       ["גושים שנטענו", state.gushes.length],
@@ -4398,13 +4273,14 @@
   }
 
   function summaryColumns(extra) {
-    var keys = (extra || []).concat(["series_label", "deal_year", "n_deals", "price_millions", "price_per_m2", "price_per_room", "y"]);
+    var keys = (extra || []).concat(["series_label", "deal_year", "n_valid", "n_deals", "price_millions", "price_per_m2", "price_per_room", "y"]);
     var labelByKey = {
       city_label: "עיר",
       gush_label: "גוש",
       series_label: "סדרה",
       deal_year: "שנה",
-      n_deals: "עסקאות",
+      n_valid: "נכללו בחישוב",
+      n_deals: "סך עסקאות",
       price_millions: "מחיר",
       price_per_m2: "מחיר למ\"ר (אלפי ₪)",
       price_per_room: "מחיר לחדר (מיליוני ₪)",
@@ -4436,6 +4312,8 @@
       { key: "first_year", label: "שנה ראשונה", type: "number", filter: "range" },
       { key: "last_year", label: "שנה אחרונה", type: "number", filter: "range" },
       { key: "years_span", label: "שנים", type: "number", filter: "range" },
+      { key: "first_year_valid", label: "בחישוב בשנה הראשונה", type: "number", filter: "range" },
+      { key: "last_year_valid", label: "בחישוב בשנה האחרונה", type: "number", filter: "range" },
       { key: "first_year_deals", label: "עסקאות בשנה הראשונה", type: "number", filter: "range" },
       { key: "last_year_deals", label: "עסקאות בשנה האחרונה", type: "number", filter: "range" },
       { key: "median_deals_per_year", label: "חציון עסקאות/שנה", type: "number", filter: "range" }
@@ -4446,7 +4324,8 @@
     return [
       { key: "city_label", label: "עיר" },
       { key: "deal_year", label: "שנה", type: "number", filter: "range" },
-      { key: "n_deals", label: "עסקאות", type: "number", filter: "range" },
+      { key: "n_valid", label: "נכללו בחישוב", type: "number", filter: "range" },
+      { key: "n_deals", label: "סך עסקאות", type: "number", filter: "range" },
       { key: "price_millions", label: "מחיר", type: "number", filter: "range" },
       { key: "price_per_m2", label: "מחיר למ\"ר", type: "number", filter: "range" },
       { key: "price_per_room", label: "מחיר לחדר", type: "number", filter: "range" },
@@ -4489,7 +4368,7 @@
     if (!multiple) {
       var blank = document.createElement("option");
       blank.value = "";
-      blank.textContent = translateUiText("Choose...");
+      blank.textContent = "בחרו…";
       select.appendChild(blank);
     }
     var groups = {};
@@ -4534,8 +4413,8 @@
   function attachCitySearch(select, cities) {
     if (!select || cities.length <= MAJOR_CITY_COUNT) return;
     var anchor = select.closest(".select-row") || select;
-    var listId = select.id + "-search-list";
-    var input = document.querySelector('input[list="' + listId + '"]');
+    var listId = "settlement-names";
+    var input = anchor.parentNode.querySelector(".city-search-input");
     if (!input) {
       input = document.createElement("input");
       input.type = "search";
@@ -4545,9 +4424,6 @@
       input.setAttribute("aria-label", "חיפוש יישוב");
       input.setAttribute("list", listId);
       anchor.parentNode.insertBefore(input, anchor);
-      var datalist = document.createElement("datalist");
-      datalist.id = listId;
-      anchor.parentNode.insertBefore(datalist, anchor);
       var choose = function (strict) {
         var query = normalizeCityName(input.value);
         if (!query) return;
@@ -4573,8 +4449,10 @@
         if (event.key === "Enter") { event.preventDefault(); choose(false); }
       });
     }
+    if (state.cityNames === cities) return;
+    state.cityNames = cities;
     var list = document.getElementById(listId);
-    list.innerHTML = "";
+    list.replaceChildren();
     cities.slice().sort(function (a, b) { return (b.rows || 0) - (a.rows || 0); }).forEach(function (city) {
       var option = document.createElement("option");
       option.value = city.name;
@@ -4957,7 +4835,7 @@
   function scheduleGushFilterOptions() {
     if (state.restoringView) return;
     if (state.gushFilterOptionsTimer) window.clearTimeout(state.gushFilterOptionsTimer);
-    if (!byId("gush-city-select").value) return;
+    if (!byId("gush-city-select").value || document.body.dataset.activeTab !== "gush") return;
     state.gushFilterOptionsTimer = window.setTimeout(loadGushFilterOptions, 450);
   }
 
@@ -4986,7 +4864,7 @@
   function autoAnalysisDecision() {
     if (!byId("auto-update-analysis").checked) return { status: "off" };
     if (!byId("city-select").value && !activeGushSelection().length) return { status: "missing-selection" };
-    if (!state.filterOptions || state.filterOptionsSignature !== currentFilterOptionsSignature()) {
+    if (!state.filterOptions || state.filterOptionsSignature !== filterOptionsSignature(analysisLocation())) {
       return { status: "waiting" };
     }
     if (byId("analysis-address").value.trim().length >= 2) return { status: "run" };
@@ -5140,12 +5018,9 @@
   }
 
   function filterOptionsPayload() {
-    var gushes = activeGushSelection();
-    return {
-      city: document.body.dataset.activeTab === "compare" && gushes.length ? "" : byId("city-select").value,
-      streets: activeStreetSelection(),
-      gushes: gushes
-    };
+    var location = analysisLocation();
+    if (document.body.dataset.activeTab === "compare" && location.gushes.length) location.city = "";
+    return location;
   }
 
   function activeStreetSelection() {
@@ -5578,30 +5453,6 @@
     return document.getElementById(id);
   }
 
-  function translateStaticDom() {
-    document.querySelectorAll("input[placeholder], [title], [aria-label], [data-empty-label]").forEach(function (element) {
-      ["placeholder", "title", "aria-label", "data-empty-label"].forEach(function (attribute) {
-        if (!element.hasAttribute(attribute)) return;
-        element.setAttribute(attribute, translateUiText(element.getAttribute(attribute)));
-      });
-    });
-    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
-      acceptNode: function (node) {
-        var parent = node.parentElement;
-        if (!parent || ["SCRIPT", "STYLE"].indexOf(parent.tagName) !== -1) return NodeFilter.FILTER_REJECT;
-        return node.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
-      }
-    });
-    var nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
-    nodes.forEach(function (node) {
-      var text = node.nodeValue;
-      var leading = text.match(/^\s*/)[0];
-      var trailing = text.match(/\s*$/)[0];
-      node.nodeValue = leading + translateUiText(text.trim()) + trailing;
-    });
-  }
-
   function translateUiText(text) {
     var value = String(text === null || text === undefined ? "" : text);
     if (Object.prototype.hasOwnProperty.call(uiTranslations, value)) return uiTranslations[value];
@@ -5610,50 +5461,6 @@
 
   function translateUiFragments(value) {
     return value
-      .replace(/^Choose\.\.\.$/, "בחרו...")
-      .replace(/^Select a city$/, "בחרו עיר")
-      .replace(/^ or use Random to load a runnable example\.$/, ' או השתמשו בכפתור "אקראי"')
-      .replace(/^Choose properties$/, "בחרו נכסים")
-      .replace(/^ by searching streets, selecting Gush areas, or expanding selected Gush areas into streets\.$/, " בעזרת חיפוש רחובות, בחירת גושים או הרחבת גושים לרחובות.")
-      .replace(/^Adjust filters$/, "כוונו מסננים")
-      .replace(/^ for year, price, area, rooms, floor, project status, and outliers\.$/, " לפי שנה, מחיר, שטח, חדרים, קומה, סטטוס פרויקט וחריגים.")
-      .replace(/^Update analysis$/, 'לחצו על הכפתור "עדכון ניתוח"')
-      .replace(/^ to draw the transaction-level scatter plot and table\.$/, " כדי לצייר גרף פיזור והפקת טבלה של העסקאות.")
-      .replace(/^Use street search when you do not know which Gush area contains a street\.$/, "השתמשו בחיפוש רחוב כשלא ידוע איזה גוש מכיל אותו.")
-      .replace(/^Smart reset chooses common room counts for the current selection\.$/, "איפוס חכם בוחר מספרי חדרים נפוצים לבחירה הנוכחית.")
-      .replace(/^After the plot appears, click a point to inspect its transaction details\.$/, "אחרי שהגרף מופיע, לחצו על נקודה כדי לבדוק את פרטי העסקה.")
-      .replace(/^Search a street across all cities$/, "חפשו רחוב בכל הערים")
-      .replace(/^ or pick known Gush areas\.$/, " או בחרו גושים מוכרים.")
-      .replace(/^Add matching Gush areas$/, "הוסיפו גושים מתאימים")
-      .replace(/^ directly from the search results\.$/, " ישירות מתוצאות החיפוש.")
-      .replace(/^Pick a Y value$/, "בחרו ערך Y")
-      .replace(/^ such as price, price per m², price per room, or deal count\.$/, " כמו מחיר, מחיר למ\"ר, מחיר לחדר או מספר עסקאות.")
-      .replace(/^Update compare$/, "עדכנו השוואה")
-      .replace(/^ to draw yearly lines and fill the summary table\.$/, " כדי לצייר קווים שנתיים ולמלא את טבלת הסיכום.")
-      .replace(/^Use Gush areas for neighborhood-block comparisons and streets for focused checks\.$/, "השתמשו בגושים להשוואת אזורי שכונה וברחובות לבדיקות ממוקדות.")
-      .replace(/^Turn on city-wide to see the selected city as a reference line\.$/, "הפעילו כל העיר כדי לראות את העיר שנבחרה כקו ייחוס.")
-      .replace(/^Use Summary CSV for grouped trends and Raw CSV for the underlying deals\.$/, "CSV סיכום מתאים למגמות מקובצות, ו-CSV גולמי לעסקאות שמאחורי הסיכום.")
-      .replace(/^Select cities$/, "בחרו ערים")
-      .replace(/^ from the city list\.$/, " מרשימת הערים.")
-      .replace(/^Choose a Y value$/, "בחרו ערך Y")
-      .replace(/^ for the comparison\.$/, " להשוואה.")
-      .replace(/^ only if you want a narrower city-level slice\.$/, " רק אם רוצים חתך עירוני צר יותר.")
-      .replace(/^Update cities$/, "עדכנו ערים")
-      .replace(/^ to draw city trend lines and generate the table\.$/, " כדי לצייר קווי מגמה וליצור את הטבלה.")
-      .replace(/^Deal count is useful for market activity, not just price movement\.$/, "מספר העסקאות שימושי לפעילות שוק, לא רק לתנועת מחיר.")
-      .replace(/^Keep filters broad when comparing cities with different housing mixes\.$/, "השאירו מסננים רחבים כשמשווים ערים עם תמהילי דיור שונים.")
-      .replace(/^Use Raw CSV when you need to audit which transactions entered the summary\.$/, "השתמשו ב-CSV גולמי כשצריך לבדוק אילו עסקאות נכנסו לסיכום.")
-      .replace(/^Select one city$/, "בחרו עיר אחת")
-      .replace(/^ in the City Performance rail\.$/, " בפאנל ביצועי העיר.")
-      .replace(/^Set group sizes$/, "הגדירו גדלי קבוצות")
-      .replace(/^ for top, typical, and bottom performers\.$/, " לביצועים גבוהים, טיפוסיים ונמוכים.")
-      .replace(/^Choose minimum deals$/, "בחרו מינימום עסקאות")
-      .replace(/^ so thinly traded Gush areas do not dominate\.$/, " כדי שגושים דלי עסקאות לא ישתלטו.")
-      .replace(/^Update performance$/, "עדכנו ביצועים")
-      .replace(/^ to draw qualified Gush trend lines and rankings\.$/, " כדי לצייר קווי מגמה ודירוגים של גושים כשירים.")
-      .replace(/^Raise minimum deals for steadier comparisons in large cities\.$/, "העלו מינימום עסקאות להשוואות יציבות יותר בערים גדולות.")
-      .replace(/^Use city-wide as a reference line when judging standout Gush areas\.$/, "השתמשו בכל העיר כקו ייחוס כשבודקים גושים חריגים.")
-      .replace(/^The table shows which Gush areas qualified for each performance group\.$/, "הטבלה מראה אילו גושים נכנסו לכל קבוצת ביצועים.")
       .replace(/^Status: /, "סטטוס: ")
       .replace(/^Removed (\d+) price outlier deals\.$/, "הוסרו $1 עסקאות לפי מסנן חריגי המחיר.")
       .replace(/^(\d+) selected Gush polygons were not found in the local cache\.$/, "$1 גושים שנבחרו חסרים בשכבת המפה המקומית.")

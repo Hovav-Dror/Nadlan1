@@ -59,7 +59,9 @@ def build_gush_map_response(data_store: DataStore, payload: Mapping[str, Any]) -
             }
         )
 
-    source = collection.get("source") if isinstance(collection.get("source"), Mapping) else {}
+    source = collection.get("source")
+    if not isinstance(source, Mapping):
+        source = {}
     missing_values = requested_gushes - matched_gushes
     missing = sorted(str(value) for value in missing_values)
     selected_missing = sorted(str(value) for value in selected_gushes - matched_gushes)
@@ -78,7 +80,7 @@ def build_gush_map_response(data_store: DataStore, payload: Mapping[str, Any]) -
         },
         "counts": {
             "features": len(enriched_features),
-            "gushes": len({_gush_key(feature["properties"].get("gush")) for feature in enriched_features}),
+            "gushes": len(matched_gushes),
             "selected_gushes": len(selected_gushes),
             "missing_gushes": len(missing),
         },
@@ -99,7 +101,9 @@ def build_gush_map_response(data_store: DataStore, payload: Mapping[str, Any]) -
 
 
 def feature_id(feature: Mapping[str, Any], gush_id: int | str) -> str:
-    properties = feature.get("properties") if isinstance(feature.get("properties"), Mapping) else {}
+    properties = feature.get("properties")
+    if not isinstance(properties, Mapping):
+        return str(gush_id)
     for key in ("FID", "OBJECTID", "oid"):
         if properties.get(key) is not None:
             return str(properties[key])

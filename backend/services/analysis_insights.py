@@ -7,8 +7,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .calculations import plausible_area
-
+from .calculations import plausible_area, property_keys
 
 MIN_YEAR_PRICES = 10
 
@@ -170,7 +169,8 @@ def build_adjusted_index(frame: pd.DataFrame) -> dict[str, Any]:
     counts = years[usable].value_counts()
     index_years = sorted(int(year) for year, count in counts.items() if count >= MIN_INDEX_YEAR_PRICES)
     usable &= years.isin(index_years)
-    result: dict[str, Any] = {"min_year_prices": MIN_INDEX_YEAR_PRICES, "observations": int(usable.sum()), "years": [], "base_year": None}
+    result: dict[str, Any] = {"min_year_prices": MIN_INDEX_YEAR_PRICES, "min_prices": MIN_INDEX_PRICES,
+                              "observations": int(usable.sum()), "years": [], "base_year": None}
     if len(index_years) < 2 or usable.sum() < MIN_INDEX_PRICES:
         result["reason"] = "insufficient"
         return result
@@ -267,7 +267,7 @@ def repeat_sale_pairs(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]
     if frame.empty or any(column not in frame for column in needed):
         return pd.DataFrame(), counts
     data = pd.DataFrame({
-        "unit": frame["GUSH"].astype("string"),
+        "unit": property_keys(frame),
         "date": pd.to_datetime(frame["date"], errors="coerce"),
         "price": _numeric(frame, "price_millions"),
         "area": _numeric(frame, "area"),
@@ -276,11 +276,7 @@ def repeat_sale_pairs(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]
     })
     if "sale_portion" in frame:
         data = data[_numeric(frame, "sale_portion").eq(1)]
-    parts = data["unit"].str.split("-", expand=True)
-    if parts.shape[1] != 3:
-        return pd.DataFrame(), counts
-    parts = parts.apply(pd.to_numeric, errors="coerce")
-    data = data[parts.gt(0).all(axis=1) & data["date"].notna() & data["price"].gt(0)]
+    data = data[data["unit"].notna() & data["date"].notna() & data["price"].gt(0)]
     sales = data.groupby("unit", observed=True)["date"].agg(["size", "nunique"])
     busy = sales.index[(sales["size"] > MAX_SALES_PER_UNIT) | (sales["size"] != sales["nunique"])]
     counts["busy_units"] = int(len(busy))
@@ -326,7 +322,8 @@ def build_repeat_sales_index(frame: pd.DataFrame) -> dict[str, Any]:
     predicted from its holding period.
     """
     pairs, counts = repeat_sale_pairs(frame)
-    result: dict[str, Any] = {"min_year_pairs": MIN_REPEAT_YEAR_PAIRS, "pairs": 0, "years": [], "base_year": None, **counts}
+    result: dict[str, Any] = {"min_year_pairs": MIN_REPEAT_YEAR_PAIRS, "min_pairs": MIN_REPEAT_PAIRS,
+                              "pairs": 0, "years": [], "base_year": None, **counts}
     if pairs.empty:
         result["reason"] = "insufficient"
         return result

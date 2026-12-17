@@ -1,26 +1,28 @@
 """Unfiltered, source-addressable records sharing a full cadastral identifier."""
 import pandas as pd
 
-from .address_lookup import _key, _prepare
 from .analysis_deals import _table_rows, _with_display_calculations
-from .calculations import CalculationServiceError
+from .calculations import CalculationServiceError, property_key, property_keys
 
 
 def deal_history(current, legacy, city, record_id):
     if not city or not record_id or len(record_id) > 200:
         raise CalculationServiceError('נדרשים עיר ומזהה רשומה תקינים.')
-    new = _prepare(current.load_city(city))
-    old = _prepare(legacy.load_city(city)) if legacy is not None else new.iloc[:0]
+    new = current.load_city(city)
+    old = legacy.load_city(city) if legacy is not None else None
     # Record identifiers remain stable across filtering, sampling and city concatenation.
-    primary = old if record_id.startswith('legacy:') and legacy is not None else new
+    primary = old if record_id.startswith('legacy:') and old is not None else new
     found = primary.loc[primary['_record_id'].eq(record_id)]
     if len(found) != 1:
         raise CalculationServiceError('רשומת העסקה לא נמצאה במקור הנוכחי.')
     selected = found.iloc[0]
-    key = _key(selected.GUSH)
+    key = property_key(selected.GUSH)
     if key:
-        candidates = pd.concat([new[new._key.eq(key)], old[old._key.eq(key)]], ignore_index=True)
-        candidates = candidates.drop_duplicates('_record_id')
+        candidates = new.loc[property_keys(new).eq(key)]
+        if old is not None:
+            older = old.loc[property_keys(old).eq(key)]
+            candidates = pd.concat([candidates.dropna(axis=1, how="all"), older.dropna(axis=1, how="all")],
+                                   ignore_index=True).drop_duplicates('_record_id')
     else:
         candidates = found.copy()
     # Keep separate source records visible; same-date partial sales are not repeat sales.
