@@ -55,7 +55,7 @@ async function staleResults() {
     postJson(){posts++; return new Promise((yes,no)=>{resolve=yes;reject=no;});},
     renderAnalysisChart(){},renderSelectedDeal(){},renderMetrics(){},renderTable(){},analysisColumns:()=>[],
     persistSharedView(){},rememberNavigation(){},setNotice(){},warningText:()=>'',emptyText:()=>'',activateTab(){}},
-    ['analysisNeedsUpdate','updateAnalysisFreshness','runAnalysis','previewExport']);
+    ['analysisNeedsUpdate','updateAnalysisFreshness','citySearchReady','runAnalysis','previewExport']);
   let run=c.runAnalysis(); resolve({data:{table_rows:[{price:4}]}}); await run;
   assert.equal(state.latestAnalysisData.insight_snapshot_year,2026,'Keep collection year attached to the displayed result');
   assert(!c.analysisNeedsUpdate());

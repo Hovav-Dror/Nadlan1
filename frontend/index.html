@@ -6,12 +6,12 @@
     <base href="./">
     <title>ניתוח נדל״ן</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-    <link rel="stylesheet" href="assets/app.css?v=20261225-budget4">
+    <link rel="stylesheet" href="assets/app.css?v=20261225-ux1">
     <script src="assets/plotly.min.js" defer></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
-    <script src="assets/data-quality.js?v=20261225-locations2" defer></script>
+    <script src="assets/data-quality.js?v=20261225-ux1" defer></script>
     <script src="assets/analysis-insights.js?v=20261225-locations2" defer></script>
-    <script src="assets/valuation.js?v=20261225-budget4" defer></script>
+    <script src="assets/valuation.js?v=20261225-ux1" defer></script>
     <script src="assets/budget-sales.js?v=20261225-budget4" defer></script>
     <script src="assets/budget-map.js?v=20261225-budget4" defer></script>
     <script src="assets/budget-view.js?v=20261225-budget4" defer></script>
@@ -19,8 +19,8 @@
     <script src="assets/budget.js?v=20261225-budget4" defer></script>
     <script src="assets/region-comparison.js?v=20261225-budget4" defer></script>
     <script src="assets/market-maps.js?v=20261225-prices1" defer></script>
-    <script src="assets/app.js?v=20261225-budget4" defer></script>
-    <script src="assets/ui-layout.js?v=20261225-locations2" defer></script>
+    <script src="assets/app.js?v=20261225-ux1" defer></script>
+    <script src="assets/ui-layout.js?v=20261225-ux1" defer></script>
   </head>
   <body>
     <datalist id="settlement-names"></datalist>
@@ -84,7 +84,7 @@
         <aside class="control-panel" id="analysis-filters" tabindex="-1" aria-label="פקדים">
           <div class="control-section step-section">
             <div class="section-heading">
-              <h2>יישוב</h2>
+              <h2>בחירת יישוב</h2>
             </div>
             <label>
               <span class="select-row">
@@ -98,6 +98,7 @@
             <div class="section-heading">
               <h2>רחובות וגושים</h2>
             </div>
+            <p class="helper-text area-instructions">הקלידו רחוב או מספר גוש ובחרו מהרשימה. גוש הוא שטח רישום מקרקעין שיכול לכלול כמה רחובות.</p>
             <div class="picker-block" data-analysis-only>
               <label for="analysis-address">כתובת בניתוח — רחוב ומספר בית</label>
               <input type="search" id="analysis-address" maxlength="160" placeholder="לדוגמה: בויאר 12" autocomplete="off">
@@ -133,10 +134,8 @@
             </div>
           </div>
 
-          <div class="control-section step-section analysis-only-control">
-            <div class="section-heading">
-              <h2>מסנני ניתוח</h2>
-            </div>
+          <details class="control-section step-section analysis-only-control workflow-options" id="analysis-options">
+            <summary class="section-heading">מסננים לפי שנים, מחיר ומאפייני דירה</summary>
             <div class="filter-cluster">
               <div class="filter-section-heading is-first">
                 <h4>טווחי עסקאות</h4>
@@ -233,7 +232,7 @@
               <label><input id="remove-price-outliers" type="checkbox" checked> חריגי מחיר</label>
               <label><input id="remove-area-outliers" type="checkbox"> חריגי שטח</label>
             </div>
-          </div>
+          </details>
 
           <div class="control-section step-section">
             <div class="section-heading">
@@ -282,10 +281,8 @@
               </label>
               <p id="analysis-view-description">כל נקודה היא עסקה. לחצו עליה לפתיחת הפרטים וההיסטוריה.</p>
             </div>
-            <section class="plot-controls" aria-label="פקדי גרף">
-              <div class="plot-controls-heading">
-                <h3>פקדי גרף</h3>
-              </div>
+            <details class="plot-controls workflow-options" id="analysis-plot-options">
+              <summary>עיצוב הגרף, סוג המחיר ועדכון אוטומטי</summary>
               <div class="plot-control-grid">
                 <label>
                   צבע לפי
@@ -404,7 +401,7 @@
                 <label><input id="show-sp500" type="checkbox"> S&P 500</label>
                 <label><input id="show-city-overlay" type="checkbox"> כל העיר</label>
               </div>
-            </section>
+            </details>
             <div id="analysis-state" class="state"></div>
             <div id="analysis-stale" class="notice warning analysis-stale" role="status" hidden>
               <span>המסננים השתנו. הגרף והטבלה מציגים את העדכון הקודם. עדכנו את הניתוח לפני ייצוא.</span>
@@ -654,13 +651,14 @@
             <div class="panel-heading">
               <div>
                 <h2>הערכת שווי לפי מכירות דומות</h2>
+                <p>בחרו יישוב והקלידו רחוב ומספר בית. הזינו שטח או בחרו דירה דומה אם נמצאו עסקאות בבניין. מחיר מבוקש משמש להשוואה בלבד.</p>
               </div>
             </div>
             <div id="budget-return" class="budget-bar" hidden><button type="button" class="secondary">חזרה לתוצאות החיפוש</button><span></span></div>
             <div class="valuation-form" role="search" aria-label="פרטי הנכס להערכה">
               <label class="valuation-city-field">יישוב<span class="valuation-city-picker"><select id="valuation-city" autocomplete="off"></select></span></label>
               <label class="valuation-wide">רחוב ומספר בית<input type="search" id="valuation-address" placeholder="לדוגמה: בויאר 12" maxlength="160" autocomplete="off"></label>
-              <label>שטח (מ״ר)<input id="valuation-area" type="number" min="15" max="1000" step="any" inputmode="decimal" placeholder="אפשר לבחור בהמשך" autocomplete="off"></label>
+              <label>שטח (מ״ר)<input id="valuation-area" type="number" min="15" max="1000" step="any" inputmode="decimal" placeholder="הזינו שטח" autocomplete="off"></label>
               <label>חדרים<input id="valuation-rooms" type="number" min="1" max="12" step="0.5" inputmode="decimal" placeholder="רשות" autocomplete="off"></label>
               <label>קומה<input id="valuation-floor" type="number" min="-2" max="100" step="1" inputmode="numeric" placeholder="רשות" autocomplete="off"></label>
               <label>שנת בנייה<input id="valuation-build-year" type="number" min="1900" max="2035" step="1" inputmode="numeric" placeholder="רשות" autocomplete="off"></label>
@@ -721,7 +719,7 @@
             <div class="panel-heading">
               <div>
                 <h2>מפת גושים</h2>
-                <p>לחצו על גושים במפה כדי לבחור אותם לניתוח או להשוואה.</p>
+                <p>בחרו יישוב ולחצו על שטח במפה להוספה או להסרה. מתחת למפה תוכלו לנתח את העסקאות או להשוות בין הגושים שבחרתם.</p>
               </div>
               <div class="actions">
                 <button id="run-map" type="button">עדכון מפה</button>
@@ -756,15 +754,15 @@
                 <h2>כיסוי ואיכות הנתונים</h2>
                 <p>בדקו אילו תקופות מכוסות בכל עיר, כמה מידע חסר, ועל מה מבוסס שיוך הכתובות והקומות.</p>
               </div>
-              <div class="actions">
-                <button id="refresh-meta" type="button">טען מחדש את פרטי המאגר</button>
-              </div>
+
             </div>
-            <p class="helper-text">הטעינה מחדש קוראת את הנתונים שכבר נמצאים באתר. היא אינה מורידה עסקאות חדשות ממקורות הנתונים.</p>
+
             <div id="metadata-state" class="state"></div>
             <div id="pilot-coverage" hidden></div>
             <details class="metadata-details">
-              <summary>סיכום המאגר והבחירה הנוכחית</summary>
+              <summary>פרטי המאגר, רענון וסיכום הבחירה הנוכחית</summary>
+              <button id="refresh-meta" type="button">רענון פרטי המאגר</button>
+              <p class="helper-text">הרענון קורא את הנתונים שכבר נמצאים באתר, ללא הורדת עסקאות חדשות.</p>
               <h3>המאגר ונתוני העיר שנטענו</h3>
               <div id="metadata-summary" class="info-grid"></div>
               <h3>טווחי הסינון בבחירה הנוכחית</h3>
@@ -777,9 +775,16 @@
             <div class="panel-heading">
               <div>
                 <h2>מדריך לשימוש באתר</h2>
-                <p>בחרו שאלה במסך הראשי או עברו ישירות ללשונית המתאימה. ״מסך ראשי״ מחזיר לניתוח העסקאות. אפשר לשתף את הבחירה בקישור דרך ״שיתוף בחירה״, ובחיפוש לפי תקציב דרך ״העתקת קישור לחיפוש״.</p>
+                <p>בחרו נושא במדריך או עברו ישירות ללשונית שמעניינת אתכם. כדי לשלוח למישהו את החיפוש שלכם, לחצו על ״שיתוף בחירה״. בחיפוש לפי תקציב לחצו על ״העתקת קישור לחיפוש״.</p>
               </div>
             </div>
+            <nav class="guide-links" aria-label="נושאים במדריך">
+              <button type="button" class="secondary" data-jump="screen-guide">מה אפשר לעשות בכל מסך?</button>
+              <button type="button" class="secondary" data-jump="location-guide">כתובות וקומות משוערות</button>
+              <button type="button" class="secondary" data-jump="budget-guide">חיפוש בתקציב</button>
+              <button type="button" class="secondary" data-jump="sources-guide">מקורות הנתונים</button>
+              <button type="button" class="secondary" data-jump="questions-guide">שאלות נפוצות</button>
+            </nav>
             <article class="about-panel rtl-text" lang="he" dir="rtl">
               <section class="about-section about-intro">
                 <h3>ויזואליזציה של נתוני נדל״ן בישראל</h3>
@@ -790,7 +795,7 @@
               </section>
 
               <section class="about-section">
-                <h3>מאיפה הנתונים מגיעים, ומה השתנה?</h3>
+                <h3 id="sources-guide">מאיפה הנתונים מגיעים, ומה השתנה?</h3>
                 <p>האתר משתמש בשני מאגרי עסקאות מרכזיים, ושניהם מונגשים לציבור במידע לעם. מידע לעם הוא המקום שמאפשר לנו להגיע לנתונים ולהוריד אותם; רשות המסים היא המקור הממשלתי של מאגר העסקאות שנוסף כעת. ״גרסאות לעם״ מאפשר לעקוב אחר גרסאות המאגר הזה.</p>
                 <div class="about-feature-grid">
                   <div>
@@ -855,7 +860,7 @@
                 <p>העיבוד משפר את השימושיות, אבל אינו מבטיח שהנתונים נכונים. חלק מהשגיאות נמצאות כבר בדיווחים המקוריים. למשל, מחיר למ״ר תלוי בשטח שדווח; האתר אינו מודד מחדש את שטח הדירה.</p>
               </section>
 
-              <details class="about-section metadata-details">
+              <details class="about-section metadata-details" id="location-guide">
                 <summary>איך משלימים כתובות וקומות ומקשרים בין העסקאות?</summary>
                 <p>בקבצי רשות המסים ששולבו באתר אין כתובת וקומה. כדי לאפשר חיפוש לפי כתובת, האתר נעזר בפרטים מהמאגר ששימש בתחילת הדרך.</p>
                 <p>כשנמצאת התאמה יחידה של עיר, מזהה נכס, תאריך ופרטי עסקה, אפשר להשלים את הכתובת והקומה מהדיווח המקביל. כשאין התאמה כזאת, אפשר לעיתים לייחס כתובת לפי מזהה הנכס, אם הכתובת עקבית ואין סתירה בקומות הידועות. ייחוס כזה מסומן בנפרד.</p>
@@ -863,21 +868,23 @@
               </details>
 
               <section class="about-section">
-                <h3>המסכים באתר — מה רואים ובמה הם עוזרים?</h3>
+                <h3 id="screen-guide">המסכים באתר — מה רואים ובמה הם עוזרים?</h3>
+                <p>בנייד, בתחתית מסכי הניתוח, ההשוואה, המגמות והמפה אפשר לעבור ישירות בין בחירת האזור, המסננים והתוצאות. פתיחת המסננים וסגירתם משאירות את הבחירה בתוקף. ״עדכון״ מפעיל את החישוב לפי הבחירה הנוכחית.</p>
                 <div class="about-workflows">
-                  <div><h4><a href="#analysis">חיפוש וניתוח עסקאות</a></h4><p>לחיפוש כתובת ולבדיקת עסקאות בודדות. בגרף כל נקודה היא עסקה. לחיצה עליה פותחת את פרטי העסקה ואת העסקאות הנוספות שנמצאו לאותו מזהה, ועוזרת להבין את פערי המחירים בתוך האזור.</p></div>
+                  <div><h4><a href="#analysis">חיפוש וניתוח עסקאות</a></h4><p>בחרו ״חיפוש לפי כתובת״ לעסקאות בבניין. לניתוח אזור בחרו יישוב ואז רחוב או גוש מהרשימה. ב״מה תרצו לבדוק?״ אפשר לעבור מעסקאות בודדות למגמות ולהתפלגות מחירים. בגרף כל נקודה היא עסקה. לחיצה עליה פותחת את פרטי העסקה ואת העסקאות הנוספות שנמצאו לאותו מזהה, ועוזרת להבין את פערי המחירים בתוך האזור.</p></div>
                   <div><h4><a href="#budget">מה אפשר לקנות?</a></h4><p>הזינו תקציב ובחרו יישוב או שטח במפה. התוצאות הן מכירות מהעבר. לחצו על ״טבלה״ ואז על שם היישוב לפירוט העסקאות. כשיש תוצאות ביישוב אחד, אפשר לפתוח את העסקאות ישירות מהסיכום. בנייד כל עסקה מוצגת בכרטיס. בחרו ״הערכת שווי״ בפרטי העסקה כדי לבדוק דירה דומה ולהשוות למחיר מבוקש.</p></div>
-                  <div><h4><a href="#valuation">הערכת שווי</a></h4><p>הזינו יישוב, כתובת ושטח. בדקו אילו דירות דומות השתתפו באומדן ואיך הסרת עסקה משנה אותו.</p></div>
-                  <div><h4><a href="#compare">השוואת אזורים</a></h4><p>חפשו גוש לפי מספר או לפי רחוב ובחרו לפחות שני גושים להשוואה. כל סדרה מסכמת עסקאות בגוש לפי שנה. ברירת המחדל היא חציון המחיר, ואפשר לבחור גם מדדים אחרים. מתאים להשוואת מחירים טיפוסיים בין אזורים ולמעקב אחר מגמות.</p></div>
-                  <div><h4><a href="#city">השוואת ערים</a></h4><p>כל סדרה מסכמת עסקאות בעיר לפי שנה; ברירת המחדל היא חציון המחיר למ״ר. אפשר להציג ערכים מוחלטים או שינוי ביחס לשנת בסיס משותפת. כדאי להשוות תקופות ומאפייני נכסים דומים, ולבדוק שיש מספיק עסקאות בכל שנה.</p></div>
+                  <div><h4><a href="#valuation">הערכת שווי</a></h4><p>הזינו יישוב, כתובת ושטח. בדקו אילו דירות דומות השתתפו באומדן. הסירו את הסימון ליד עסקה כדי לראות איך האומדן משתנה. אפשר לסמן אותה שוב כדי להחזירה לחישוב.</p></div>
+                  <div><h4><a href="#compare">השוואת אזורים</a></h4><p>חפשו גוש לפי מספר או לפי רחוב ובחרו שני גושים או יותר להשוואה. אפשר להשוות גם שטחים שנשמרו בחיפוש לפי תקציב. כל סדרה מסכמת עסקאות בגוש לפי שנה. ברירת המחדל היא חציון המחיר, ואפשר לבחור גם מדדים אחרים. מתאים להשוואת מחירים טיפוסיים בין אזורים ולמעקב אחר מגמות.</p></div>
+                  <div><h4><a href="#city">השוואת ערים</a></h4><p>חפשו עיר ולחצו על שמה כדי להוסיף או להסיר אותה. אם נשארה התאמה אחת אפשר להוסיף אותה גם במקש Enter. כל סדרה מסכמת עסקאות בעיר לפי שנה. ברירת המחדל היא חציון המחיר למ״ר. אפשר להציג ערכים מוחלטים או שינוי ביחס לשנת בסיס משותפת. כדאי להשוות תקופות ומאפייני נכסים דומים, ולבדוק שיש מספיק עסקאות בכל שנה.</p></div>
                   <div><h4><a href="#gush">מגמות מחירים לפי גוש</a></h4><p>מציג גושים לפי שינוי המחירים בין שנות קצה משותפות, לפי מספר העסקאות שבהן יש ערך תקין למדד הנבחר. מאפשר לבחור גושים עם עלייה גבוהה, נמוכה או קרובה לאמצע. שינוי בחציון של קבוצת עסקאות אינו תשואה של דירה מסוימת.</p></div>
                   <div><h4><a href="#map">מפת גושים</a></h4><p>מציגה גבולות גושים על מפת רחובות. אפשר לבחור גושים בלחיצה ולהמשיך עם אותה בחירה לניתוח עסקאות או להשוואת אזורים. המפה אינה מציגה מיקום מדויק של דירות; גוש ללא גבול זמין יכול עדיין לכלול עסקאות.</p></div>
-                  <div><h4><a href="#downloads">ייצוא נתונים</a></h4><p>להורדת עסקאות או סיכומים לפי מסנני המסך שבחרתם.</p></div>
+                  <div><h4><a href="#metadata">כיסוי הנתונים</a></h4><p>חפשו יישוב או דפדפו בין העמודים כדי לבדוק מאילו שנים יש עסקאות וכמה כתובות וקומות חסרות. פתחו את הפירוט מתחת לטבלה כדי לבדוק גם כמה עסקאות הן מכירות חלקיות.</p></div>
+                  <div><h4><a href="#downloads">ייצוא נתונים</a></h4><p>בחרו את המסך שממנו תרצו לייצא עסקאות או סיכום. בדקו את המסננים בתצוגה המקדימה. אפשר לחזור ל״בחירה וסינון״ או ללחוץ על ״הורדת CSV״ לשמירת הקובץ.</p></div>
                 </div>
               </section>
 
               <section class="about-section">
-                <h3>איך מצמצמים חיפוש לפי תקציב?</h3>
+                <h3 id="budget-guide">איך מצמצמים חיפוש לפי תקציב?</h3>
                 <details>
                   <summary>בחירת שטח ושימוש חוזר בו</summary>
                   <p>ב״בחירה במפה״ אפשר לצייר מצולע ולגרור את הקודקודים, להחריג שטח או לקבוע רדיוס סביב עד חמש נקודות. בכמה נקודות בחרו אם די בקרבה לאחת מהן או שנדרשת קרבה לכולן. ״שמירת השטח להשוואה״ מאפשרת לנסות באותו שטח תקציבים שונים. פתחו ״שמורים והשוואה״ מתחת לטופס, סמנו שניים עד ארבעה שטחים ולחצו על ״השוואת אזורים״.</p>
@@ -901,7 +908,7 @@
               </section>
 
               <section class="about-section about-faq">
-                <h3>שאלות שחוזרות בזמן החיפוש</h3>
+                <h3 id="questions-guide">שאלות שחוזרות בזמן החיפוש</h3>
                 <details><summary>למה עסקה שאני מכיר לא מופיעה?</summary><p>המקור אינו בהכרח מלא. ייתכן שהעסקה עדיין לא נאספה, שהכתובת חסרה, שלא נמצא קישור אמין או שהמסננים מסתירים אותה. נסו חיפוש כתובת עם טווח שנים רחב וללא קומה, ובדקו את הכיסוי בעיר. חיפוש הכתובת כולל גם מכירות חלקיות וחלק לא ידוע, בעוד שבניתוח ברירת המחדל היא מכירות מלאות.</p></details>
                 <details><summary>למה לאותו דיווח יש מספר חדרים או שטח שונה?</summary><p>המקורות עשויים לדווח פרטים שונים גם כשמזהה הנכס, המחיר והתאריך תואמים. בתצוגת ההיסטוריה דיווחים מקבילים מתאימים מופיעים יחד, ואת ההבדלים אפשר לפתוח בהשוואת הדיווחים. רשומות המקור נשמרות.</p></details>
                 <details><summary>האם כמה תאריכים באותו מזהה הם בהכרח מכירות חוזרות לפי מזהה נכס?</summary><p>לא בהכרח. הקישור מבוסס על עיר ומזהה גוש, חלקה ותת־חלקה, והוא מועמד לבדיקה. המזהה או מאפייני הנכס עשויים להשתנות, ודיווחים באותו יום יכולים להיות כפולים או מכירות של חלקים. לכן מבחינים בין מספר רשומות למספר תאריכי עסקה.</p></details>
@@ -992,7 +999,7 @@
             <section class="workflow-filter-panel compare-requires-selection" aria-label="מסננים בהשוואת אזורים">
               <div class="workflow-filter-heading">
                 <div>
-                  <h3>מסננים נוספים</h3>
+                  <h3>מה משווים?</h3>
                   <p>בחרו אילו עסקאות ייכללו בחישוב השנתי של כל גוש.</p>
                 </div>
                 <div class="workflow-filter-actions">
@@ -1004,14 +1011,14 @@
                 </div>
               </div>
               <div class="workflow-quick-grid">
-                <label>ערך Y<select id="compare-y-variable" autocomplete="off"><option value="price_millions">מחיר</option><option value="price_per_m2">מחיר למ"ר (אלפי ₪)</option><option value="price_per_room">מחיר לחדר (מיליוני ₪)</option><option value="n_deals">עסקאות</option></select></label>
+                <label>מה להציג בגרף<select id="compare-y-variable" autocomplete="off"><option value="price_millions">מחיר</option><option value="price_per_m2">מחיר למ"ר (אלפי ₪)</option><option value="price_per_room">מחיר לחדר (מיליוני ₪)</option><option value="n_deals">עסקאות</option></select></label>
                 <label>מדד<select id="compare-statistic" autocomplete="off"><option value="median">חציון</option><option value="mean">ממוצע</option></select></label>
                 <label>ערכת צבעים<select id="compare-color-palette" autocomplete="off"><option value="okabe">Okabe-Ito</option><option value="default">ברירת מחדל</option><option value="bold">מודגש</option><option value="soft">רך</option><option value="contrast">ניגודיות גבוהה</option><option value="earth">אדמה</option><option value="category20">Category20</option><option value="grey">אפור</option></select></label>
                 <label>ערכת צורות<select id="compare-shape-palette" autocomplete="off"><option value="default">ברירת מחדל</option><option value="open">פתוח</option><option value="solid">מלא</option><option value="mixed">מעורב</option></select></label>
                 <label class="checkbox-field"><input id="compare-reverse-colors" type="checkbox"> היפוך צבעים</label>
               </div>
-              <details class="advanced-filters compare-filter-details" open>
-                <summary>מסנני עסקאות</summary>
+              <details class="advanced-filters compare-filter-details" id="compare-options">
+                <summary>שנים, מחיר, חדרים ומסננים נוספים</summary>
                 <div class="compare-filter-layout workflow-filter-sections">
                   <div class="filter-cluster">
                     <div class="filter-section-heading is-first">
@@ -1106,7 +1113,7 @@
                 <ol>
                   <li><strong>חפשו רחוב בכל הערים</strong>, בחרו גושים מוכרים, או השתמשו בטאב "מפת גושים" לבחירה ויזואלית.</li>
                   <li><strong>הוסיפו את הגושים המתאימים</strong> מתוצאות החיפוש או מהמצולעים שבחרתם במפה.</li>
-                  <li><strong>בחרו ערך Y</strong> כמו מחיר, מחיר למ"ר, מחיר לחדר או מספר עסקאות.</li>
+                  <li><strong>בחרו מה להציג בגרף</strong> כמו מחיר, מחיר למ"ר, מחיר לחדר או מספר עסקאות.</li>
                   <li><strong>עדכנו השוואה</strong> כדי לצייר קווים שנתיים ולמלא את טבלת הסיכום.</li>
                 </ol>
                 <div class="chart-guide-tips">
@@ -1147,7 +1154,7 @@
               <div class="city-selector-heading">
                 <div>
                   <h3>בחירת ערים</h3>
-                  <p>חפשו, סמנו ערים או התחילו מקבוצת ברירת מחדל.</p>
+                  <p>כדי להשוות רק ערים משלכם, לחצו על ״ניקוי״ וחפשו כל עיר בשמה. לחצו עליה כדי להוסיף אותה לגרף.</p>
                 </div>
                 <div class="city-selector-actions">
                   <button class="secondary compact-button" data-city-preset="largest" type="button">הגדולות</button>
@@ -1165,10 +1172,10 @@
                 </div>
               </div>
             </section>
-            <section class="workflow-filter-panel" aria-label="מסננים בהשוואת יישובים">
+            <details class="workflow-filter-panel workflow-options" id="city-options">
+              <summary>שנים, מחיר, חדרים ומסננים נוספים</summary>
               <div class="workflow-filter-heading">
                 <div>
-                  <h3>מסננים נוספים</h3>
                   <p>המסננים חלים לפני חישוב הנתונים השנתיים.</p>
                 </div>
                 <div class="workflow-filter-actions">
@@ -1265,7 +1272,7 @@
                 <label>מינימום ערכים תקינים לשנה<input id="city-min-deals" inputmode="numeric" type="number" min="1" max="1000" step="1" value="10" autocomplete="off"></label>
                 </div>
               </div>
-            </section>
+            </details>
               </aside>
               <section class="city-main-stage">
                 <section class="city-update-panel">
@@ -1279,7 +1286,7 @@
                     <h3>פקדי גרף</h3>
                   </div>
                   <div class="plot-control-grid">
-                    <label>משתנה ציר Y<select id="city-y-variable" autocomplete="off"><option value="price_millions">מחיר</option><option value="price_per_m2" selected>מחיר למ"ר (אלפי ₪)</option><option value="price_per_room">מחיר לחדר (מיליוני ₪)</option><option value="n_deals">עסקאות</option></select></label>
+                    <label>מה להציג בגרף<select id="city-y-variable" autocomplete="off"><option value="price_millions">מחיר</option><option value="price_per_m2" selected>מחיר למ"ר (אלפי ₪)</option><option value="price_per_room">מחיר לחדר (מיליוני ₪)</option><option value="n_deals">עסקאות</option></select></label>
                     <label>מדד<select id="city-statistic" autocomplete="off"><option value="median">חציון</option><option value="mean">ממוצע</option></select></label>
                     <label>מצב גרף<select id="city-chart-mode" autocomplete="off"><option value="absolute">מוחלט</option><option value="indexed">אינדקס לשנת בסיס משותפת</option><option value="change">שינוי משנת בסיס משותפת</option></select></label>
                     <label>פלטה<select id="city-color-palette" autocomplete="off"><option value="default">Category20</option><option value="bold">מודגש</option><option value="soft">רך</option><option value="contrast">ניגודיות גבוהה</option><option value="earth">אדמה</option></select></label>
@@ -1302,9 +1309,9 @@
                       <h3>איך מתחילים</h3>
                       <ol>
                         <li><strong>בחרו ערים</strong> מרשימת הערים.</li>
-                        <li><strong>בחרו ערך Y</strong> להשוואה.</li>
+                        <li><strong>בחרו מה להציג בגרף</strong> להשוואה.</li>
                         <li><strong>כוונו מסננים</strong> רק אם רוצים חתך עירוני צר יותר.</li>
-                        <li><strong>עדכנו ערים</strong> כדי לצייר קווי מגמה וליצור את הטבלה.</li>
+                        <li><strong>לחצו על ״עדכון גרף״</strong> כדי לצייר קווי מגמה וליצור את הטבלה.</li>
                       </ol>
                       <div class="chart-guide-tips">
                         <strong>טיפים</strong>
@@ -1329,7 +1336,7 @@
             <div class="panel-heading">
               <div>
                 <h2>מגמות לפי גוש</h2>
-                <p>השוו את השינוי בגושים באותו יישוב, בין אותן שתי שנים.</p>
+                <p>בחרו יישוב ובדקו באילו גושים המחיר עלה או ירד בין שתי שנות ההשוואה. בחרו ״שנים, מחיר, חדרים ומסננים נוספים״ לשינוי התקופה.</p>
               </div>
               <div class="actions">
                 <button class="secondary" data-download="gush-performance-summary" type="button">CSV סיכום</button>
@@ -1368,8 +1375,8 @@
                 <label>נמוכים<input id="gush-bottom-count" inputmode="numeric" type="number" min="0" max="25" step="1" value="5" autocomplete="off"></label>
                 <label>מינימום ערכים תקינים בכל שנת קצה<input id="gush-min-deals" inputmode="numeric" type="number" min="1" max="1000" step="1" value="5" autocomplete="off"></label>
               </div>
-              <details class="advanced-filters performance-advanced-filters" open>
-                <summary>מסננים נוספים</summary>
+              <details class="advanced-filters performance-advanced-filters" id="gush-options">
+                <summary>שנים, מחיר, חדרים ומסננים נוספים</summary>
                 <div class="filter-section-heading">
                   <h4>טווחי עסקאות</h4>
                   <button id="reset-gush-filters" class="secondary compact-button" type="button">איפוס</button>
@@ -1440,7 +1447,7 @@
                     <h3>פקדי גרף</h3>
                   </div>
                   <div class="plot-control-grid">
-                    <label>משתנה ציר Y<select id="gush-y-variable" autocomplete="off"><option value="price_millions">חציון מחיר (מ׳ ₪)</option><option value="price_per_m2" selected>חציון מחיר למ"ר (אלף ₪)</option><option value="price_per_room">חציון מחיר לחדר</option><option value="n_deals">מספר עסקאות</option></select></label>
+                    <label>מה להציג בגרף<select id="gush-y-variable" autocomplete="off"><option value="price_millions">חציון מחיר (מ׳ ₪)</option><option value="price_per_m2" selected>חציון מחיר למ"ר (אלף ₪)</option><option value="price_per_room">חציון מחיר לחדר</option><option value="n_deals">מספר עסקאות</option></select></label>
                     <label>מדד<select id="gush-statistic" autocomplete="off"><option value="median">חציון</option><option value="mean">ממוצע</option></select></label>
                   </div>
                   <div class="plot-toggle-row">
@@ -1460,10 +1467,10 @@
               <div class="chart-guide-content">
                 <h3>איך מתחילים</h3>
                 <ol>
-                  <li><strong>בחרו עיר אחת</strong> בפאנל ביצועי העיר.</li>
+                  <li><strong>בחרו יישוב אחד</strong> בראש המסך.</li>
                   <li><strong>הגדירו גדלי קבוצות</strong> לביצועים גבוהים, טיפוסיים ונמוכים.</li>
                   <li><strong>בחרו מינימום עסקאות</strong> כדי שגושים דלי עסקאות לא ישתלטו.</li>
-                  <li><strong>עדכנו ביצועים</strong> כדי לצייר קווי מגמה ודירוגים של גושים כשירים.</li>
+                  <li><strong>לחצו על ״עדכון גרף״</strong> כדי לצייר קווי מגמה ודירוגים של גושים כשירים.</li>
                 </ol>
                 <div class="chart-guide-tips">
                   <strong>טיפים</strong>
@@ -1486,18 +1493,26 @@
             <div class="panel-heading">
               <div>
                 <h2>ייצוא</h2>
-                <p>בחרו סוג ייצוא ובדקו את המסננים לפני ההורדה. קובץ CSV מכיל את כל השורות המתאימות, ללא דגימת הגרף וללא סינון מקומי של הטבלה.</p>
+                <p>בחרו סיכום או עסקאות כדי לראות תצוגה מקדימה של המסננים. רק לחיצה על ״הורדת CSV״ תשמור את הקובץ. הייצוא כולל את כל השורות המתאימות למסנני הניתוח, גם אם הגרף מציג מדגם או שהטבלה מסוננת בנפרד.</p>
               </div>
             </div>
             <div id="download-state" class="state"></div><section id="export-preview" class="export-preview" hidden aria-live="polite"></section>
             <div class="download-grid">
-              <button data-download="analysis" type="button">CSV עסקאות לניתוח</button>
-              <button data-download="compare-summary" type="button">CSV סיכום השוואה</button>
-              <button data-download="compare-raw" type="button">CSV גולמי להשוואה</button>
-              <button data-download="city-comparison-summary" type="button">CSV סיכום השוואת ערים</button>
-              <button data-download="city-comparison-raw" type="button">CSV גולמי להשוואת ערים</button>
-              <button data-download="gush-performance-summary" type="button">CSV סיכום ביצועי עיר</button>
-              <button data-download="gush-performance-raw" type="button">CSV גולמי לביצועי עיר</button>
+              <section><h3>עסקאות בניתוח</h3><a href="#analysis">בחירה וסינון</a>
+                <button data-download="analysis" aria-label="תצוגה מקדימה של עסקאות · עסקאות בניתוח" type="button">עסקאות</button>
+              </section>
+              <section><h3>השוואת אזורים</h3><a href="#compare">בחירה וסינון</a>
+                <button data-download="compare-summary" aria-label="תצוגה מקדימה של סיכום שנתי · השוואת אזורים" type="button">סיכום שנתי</button>
+                <button data-download="compare-raw" aria-label="תצוגה מקדימה של עסקאות · השוואת אזורים" type="button">עסקאות</button>
+              </section>
+              <section><h3>השוואת ערים</h3><a href="#city">בחירה וסינון</a>
+                <button data-download="city-comparison-summary" aria-label="תצוגה מקדימה של סיכום שנתי · השוואת ערים" type="button">סיכום שנתי</button>
+                <button data-download="city-comparison-raw" aria-label="תצוגה מקדימה של עסקאות · השוואת ערים" type="button">עסקאות</button>
+              </section>
+              <section><h3>מגמות בגושים</h3><a href="#gush">בחירה וסינון</a>
+                <button data-download="gush-performance-summary" aria-label="תצוגה מקדימה של דירוג הגושים · מגמות בגושים" type="button">דירוג הגושים</button>
+                <button data-download="gush-performance-raw" aria-label="תצוגה מקדימה של עסקאות · מגמות בגושים" type="button">עסקאות</button>
+              </section>
             </div>
           </section>
         </section>
@@ -1508,11 +1523,18 @@
       data-app="Nadlan1"
       data-endpoint="/AppUsage1/api/track"
       defer></script>
+  <nav id="mobile-workflow" aria-label="פעולות במסך הנוכחי" hidden>
+    <button type="button" class="secondary" data-action="choose">בחירה</button>
+    <button type="button" class="secondary" data-action="filters">מסננים</button>
+    <button type="button" class="secondary" data-action="results">תוצאות</button>
+    <button type="button" data-action="run">עדכון</button>
+  </nav>
   <div class="mobile-analysis-actions" aria-label="פעולות ניתוח">
     <span id="mobile-analysis-status" role="status"></span>
+    <button class="secondary" type="button" data-jump="analysis-area-selection">אזור</button>
     <button id="mobile-show-filters" class="secondary" type="button">מסננים</button>
     <button id="mobile-show-results" class="secondary" type="button">תוצאות</button>
-    <button id="mobile-run-analysis" type="button">עדכון הניתוח</button>
+    <button id="mobile-run-analysis" type="button">עדכון</button>
     <button id="mobile-cancel-analysis" class="secondary" type="button" hidden>ביטול</button>
   </div>
 </body>

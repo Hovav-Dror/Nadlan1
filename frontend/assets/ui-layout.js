@@ -11,8 +11,7 @@
     return details;
   }
 
-  // Keep the original workflow guides, chart controls and filter sections visible.
-  // Only uncommon source values and unavailable attributes need disclosure.
+  // Keep common room counts visible when the filters are open.
   function isCommonRoom(value) {
     var room = Number(value);
     return Number.isFinite(room) && room >= 1 && room <= 6 && Number.isInteger(room * 2);
@@ -74,7 +73,73 @@
     });
   }
 
+  function reveal(target) {
+    if (!target) return;
+    for (var node = target; node; node = node.parentElement) {
+      if (node.tagName === "DETAILS") node.open = true;
+    }
+    var focus = target.tagName === "DETAILS" ? target.querySelector("summary") : target;
+    if (!focus.matches("button,summary,input,select,a,[tabindex]")) focus.tabIndex = -1;
+    focus.focus({preventScroll:true});
+    target.scrollIntoView({block:"start"});
+  }
+
+  // The compact actions use the same controls, requests and validation as desktop.
+  function bindWorkflowActions() {
+    var bar = document.getElementById("mobile-workflow");
+    var workflows = {
+      compare: ["#panel-compare .compare-area-panel","#compare-options","#compare-state"],
+      city: ["#panel-city .city-selector-panel","#city-options","#city-state"],
+      gush: ["#panel-gush .city-selector-panel","#gush-options","#gush-state"],
+      map: ["#analysis-area-selection","#panel-map .map-toolbar","#map-state"]
+    };
+    var run = bar.querySelector('[data-action="run"]');
+    var filter = bar.querySelector('[data-action="filters"]');
+    var results = bar.querySelector('[data-action="results"]');
+    function sync() {
+      var tab = document.body.dataset.activeTab;
+      bar.hidden = !workflows[tab];
+      if (bar.hidden) return;
+      var cancel = document.getElementById("cancel-"+tab);
+      var busy = cancel && !cancel.hidden;
+      run.textContent = busy ? "ביטול" : "עדכון";
+      run.disabled = !busy && document.getElementById("run-"+tab).disabled;
+      filter.textContent = tab==="map" ? "אפשרויות" : "מסננים";
+      filter.hidden = tab==="compare" && document.body.dataset.compareHasSelection==="false";
+      results.textContent = tab==="map" ? "מפה" : "תוצאות";
+    }
+    var observer = new MutationObserver(sync);
+    observer.observe(document.body,{attributes:true,attributeFilter:["data-active-tab","data-compare-has-selection"]});
+    Object.keys(workflows).forEach(function (tab) {
+      ["run-", "cancel-"].forEach(function (key) {
+        var control = document.getElementById(key+tab);
+        if (control) observer.observe(control,{attributes:true,attributeFilter:["disabled","hidden"]});
+      });
+    });
+    sync();
+    bar.addEventListener("click",function (event) {
+      var action = event.target.closest("button")?.dataset.action;
+      var tab = document.body.dataset.activeTab;
+      if (!action || !workflows[tab]) return;
+      var controls = workflows[tab];
+      if (action === "run") {
+        var cancel = document.getElementById("cancel-"+tab);
+        if (cancel && !cancel.hidden) return cancel.click();
+        document.getElementById("run-"+tab).click();
+        var scope = tab === "map" ? "#analysis-filters" : "#panel-" + tab;
+        if (document.querySelector(scope + ' [aria-invalid="true"]')) return;
+        action = "results";
+      }
+      reveal(document.querySelector(controls[["choose","filters","results"].indexOf(action)]));
+    });
+    document.addEventListener("click",function (event) {
+      var link = event.target.closest("[data-jump]");
+      if (link) reveal(document.getElementById(link.dataset.jump));
+    });
+  }
+
   function init() {
+    bindWorkflowActions();
     refreshAvailability();
     document.querySelectorAll(".table-wrap").forEach(function (table) {
       table.tabIndex = 0;
@@ -82,7 +147,7 @@
     });
   }
 
-  window.NadlanLayout = { decorateRoomChips: decorateRoomChips, refreshAvailability: refreshAvailability, isCommonRoom: isCommonRoom };
+  window.NadlanLayout = { reveal: reveal, decorateRoomChips: decorateRoomChips, refreshAvailability: refreshAvailability, isCommonRoom: isCommonRoom };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Shorten the path from area selection to results across analysis, comparison, trends and maps. Add mobile navigation, labelled valuation and coverage cards, grouped CSV previews, guide shortcuts and clearer Hebrew instructions. Support alternate locality spellings and paged coverage results, preserve Leaflet styling on redraw, and test search and keyboard navigation.
+
 - Put budget and location first, flag unfinished locality choices, and surface saved areas, filter alternatives and quarterly trends. Add direct access to a single locality and labelled mobile cards for sales and favorites. Keep estimates visible and bring valuation and search restoration within reach. Update the Hebrew guide.
 - Integrate the budget tools in the local national preview. Restore the ordinary analysis view from quarterly reports, show the correct localities, refresh shared searches when the link changes and clear stale asking prices. Update the Hebrew guide, asset versions and regression checks.
 - Apply the same price review controls to budget searches and regional map comparisons.

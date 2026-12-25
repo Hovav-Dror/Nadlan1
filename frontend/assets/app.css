@@ -2938,3 +2938,74 @@ body[data-active-tab="analysis"]:has(#budget-trend:not([hidden])) :is(#share-vie
   #budget-geo #budget-map-modes button { flex:1 1 28%; min-width:0; padding-inline:4px; font-size:14px; }
   #budget-map-actions button { flex-grow:1; }
 }
+
+/* Shortcuts use the same panels and controls as the full desktop layout. */
+.workflow-options > summary, .advanced-filters > summary {
+  display:list-item; cursor:pointer; color:var(--accent-strong); font-size:15px; font-weight:700;
+  line-height:1.55; padding:10px 12px; border-radius:7px; background:#edf6f4;
+}
+.workflow-options[open] > summary { margin-bottom:12px; }
+#analysis-options > summary { margin-inline:0; margin-top:0; }
+#analysis-options, #city-options { min-width:0; }
+#analysis-options:not([open]), #city-options:not([open]) { padding:0; }
+.workflow-options > summary:focus-visible, .advanced-filters > summary:focus-visible,
+.guide-links button:focus-visible, #mobile-workflow button:focus-visible { outline:3px solid #174d89; outline-offset:2px; }
+#mobile-workflow { display:none; }
+#analysis-area-selection, .workflow-options, .advanced-filters, .state, .about-section [id], #location-guide { scroll-margin-top:14px; }
+.guide-links { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+.guide-links button { width:auto; margin:0; }
+#panel-downloads .download-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:12px; }
+.download-grid > section { min-width:0; display:flex; flex-wrap:wrap; gap:10px; align-content:start; align-items:center; border:1px solid #cbdfdb; padding:14px; border-radius:10px; background:#f7fbfa; }
+.download-grid h3 { margin:0; font-size:17px; }
+.download-grid a { font-size:14px; margin-inline-start:auto; }
+.download-grid button { flex:1 1 auto; margin:0; min-height:44px; width:auto; }
+#coverage-pages { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px; margin-block:12px; }
+#coverage-pages button { margin:0; width:auto; min-height:44px; }
+#coverage-position { font-size:14px; }
+#export-preview a { margin-inline:8px; }
+#panel-metadata .coverage-search { margin-top:8px; }
+#panel-metadata .coverage-panel h3 { margin:10px 0; }
+#panel-metadata .coverage-detail button, #refresh-meta { width:auto; }
+#coverage-city-table .table-wrap, #coverage-detail-table .table-wrap { max-height:58vh; }
+#coverage-city-table th[scope=row], #coverage-detail-table th[scope=row] { position:sticky; inset-inline-start:0; background:#eaf3f3; color:#164447; }
+.valuation-check label { margin:0; display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; }
+.valuation-check span { display:none; }
+@media (max-width:980px) {
+  body:is([data-active-tab="city"],[data-active-tab="compare"],[data-active-tab="gush"],[data-active-tab="map"]) { padding-bottom:calc(76px + env(safe-area-inset-bottom)); }
+  #mobile-workflow, body[data-active-tab="analysis"][data-analysis-mode="chart"] .mobile-analysis-actions {
+    display:flex; position:fixed; inset-inline:0; bottom:0; z-index:1000; flex-wrap:wrap; align-items:center;
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom)); gap:6px; background:white;
+    border-top:1px solid #cbd5e1; box-shadow:0 -3px 15px #00000015;
+  }
+  #mobile-workflow button, .mobile-analysis-actions button { flex:1 0 auto; width:auto; min-height:44px; padding:6px 8px; font-size:15px; margin:0; }
+  body:has(#pilot-address-lookup[open]) .mobile-analysis-actions { display:none; }
+  body[data-active-tab="analysis"] .mobile-analysis-actions:has(#mobile-cancel-analysis:not([hidden])) #mobile-run-analysis { display:none; }
+  .control-panel :is(button,input,select), .tab-panel :is(button,input,select,summary), .picker-block { scroll-margin-bottom:95px; }
+  :is(.control-panel,#panel-city,#panel-compare,#panel-gush,#panel-map,#panel-valuation,#panel-metadata,#pilot-address-lookup) :is(input:not([type=checkbox]):not([type=radio]),select:not([multiple])) { font-size:16px; min-height:42px; }
+  .guide-links button,.city-selector-actions button, .panel-heading .actions button, .picker-results button, .lookup-actions button, .tab-panel .filter-chip-remove, .selected-chips button { min-height:42px; }
+  .guide-links button { flex:1 1 140px; font-size:14px; }
+  .plot-control-grid > label, .city-selector-panel, .workflow-filter-panel, .workflow-quick-grid > label { min-width:0; }
+  #gush-map-chart { height:55dvh; min-height:310px; }
+  #analysis-table, #compare-table, #gush-table, #city-table { max-height:60dvh; }
+  #panel-valuation #valuation-table, .coverage-panel .table-wrap { padding:5px; border:0; background:#f0f5f5; max-height:68dvh; }
+  :is(#valuation-table,.coverage-panel) :is(table,tbody) { display:block; width:100%; min-width:0; }
+  :is(#valuation-table,.coverage-panel) thead { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+  :is(#valuation-table,.coverage-panel) tbody tr { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; gap:10px; background:#fff; border:1px solid #d3e1de; border-radius:9px; padding:12px; }
+  :is(#valuation-table,.coverage-panel) tbody tr + tr { margin-top:8px; }
+  :is(#valuation-table,.coverage-panel) tbody td { display:block; padding:0; border:0; background:transparent; text-align:start; font-size:15px; color:#123d50; white-space:normal; overflow-wrap:anywhere; }
+  :is(#valuation-table,.coverage-panel) td[data-label]::before { content:attr(data-label); display:block; color:#4d656d; font-size:13px; }
+  .coverage-panel :is(#coverage-city-table,#coverage-detail-table) th[scope=row] { position:static; grid-column:1/-1; text-align:start; padding:6px 9px; white-space:normal; }
+  #valuation-table .valuation-check label { min-height:44px; background:#eef6f4; border-radius:8px; }
+  #valuation-table .valuation-check input { margin:0; width:20px; height:20px; }
+  #valuation-table .valuation-check span { display:inline; font-size:14px; }
+  #valuation-table .valuation-place { grid-column:span 2; font-weight:700; }
+  #valuation-table .valuation-place a { display:inline-block; padding-block:8px; }
+}
+@media (max-width:600px) {
+  :is(#valuation-table,.coverage-panel) tbody tr { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #valuation-table .valuation-place { order:-1; grid-column:1/-1; }
+  #panel-valuation .valuation-city-picker { display:grid; grid-template-columns:1fr; gap:6px; }
+  #panel-valuation .valuation-city-picker :is(select,input) { width:100%; min-width:0; }
+  .tabs .tab { min-height:42px; }
+  #mobile-workflow button, .mobile-analysis-actions button { font-size:14px; padding-inline:6px; }
+}

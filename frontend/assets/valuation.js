@@ -45,6 +45,7 @@ window.initValuation = function ({postJson, dealUrl, escapeHtml, formatDealDate,
       amount(e.low) + ' ל־' + amount(e.high) + '. הטווח מתאר את העסקאות שנבחרו. מחיר המכירה בפועל עשוי לחרוג ממנו.';
     if (refreshTable) {
       table.querySelectorAll("[data-share-column]").forEach(th => { th.hidden = !partial && !corrected; });
+      const headings=[...table.querySelectorAll("th:not([hidden])")].map(th=>th.textContent);
       table.querySelector("tbody").innerHTML = comparables.map(row => {
         const date = formatDealDate(row.date);
         const link = escapeHtml(dealUrl(subject.city, row.id, corrected));
@@ -53,12 +54,12 @@ window.initValuation = function ({postJson, dealUrl, escapeHtml, formatDealDate,
         const prices = partial || corrected ? [amount(row.price_ils), (row.sale_portion*100).toLocaleString("he-IL",{maximumFractionDigits:6})+"%", amount(row.price)] : [amount(row.price)];
         if (row.price_corrected) prices[2] += " · ◆ מחיר מתוקן · " + row.price_review_note;
         const cells = [...prices, row.area, row.rooms, row.floor ?? row.floor_text, row.build_year, row.tier_label,
-          amount(row.adjusted_per_m2), row.weight].map((n,i) => "<td>" + escapeHtml(n ?? "—") +
+          amount(row.adjusted_per_m2), row.weight].map((n,i) => '<td data-label="'+escapeHtml(headings[i+3])+'">' + escapeHtml(n ?? "—") +
             (i===prices.length+2 ? window.NadlanLocation.badge(row,"floor") : "") + "</td>").join("");
-        return '<tr><td><input type="checkbox" data-valuation-id="' + escapeHtml(row.id) + '"' + checked +
-          ' aria-label="לכלול את המכירה מ־' + date + ' ב' + location + '"></td><td><a href="' + link + '">' +
+        return '<tr><td class="valuation-check"><label><input type="checkbox" data-valuation-id="' + escapeHtml(row.id) + '"' + checked +
+          ' aria-label="לכלול את המכירה מ־' + date + ' ב' + location + '"><span>בחישוב</span></label></td><td class="valuation-place"><a href="' + link + '">' +
           location + '</a>' + window.NadlanLocation.badge(row,"address") + (row.outlier ? ' <span class="valuation-flag">חריגה</span>' : '') +
-          '</td><td>' + date + '</td>' + cells + '</tr>';
+          '</td><td data-label="תאריך">' + date + '</td>' + cells + '</tr>';
       }).join("");
     }
     result.hidden = false;
@@ -78,6 +79,8 @@ window.initValuation = function ({postJson, dealUrl, escapeHtml, formatDealDate,
 
   async function run(changed) {
     if (submit.disabled) return;
+    const citySearch = panel.querySelector(".city-search-input");
+    if (citySearch && !citySearch.reportValidity()) return;
     if (!value("city") || !value("address")) return setNotice("valuation-state", "בחרו יישוב והזינו רחוב ומספר בית.", "warning");
     if (!value("area")) return setNotice("valuation-state", "בחרו דירה מהאפשרויות או הזינו שטח במ״ר.", "warning");
     if (![...panel.querySelectorAll('input[type="number"]')].every(input => input.reportValidity())) return;

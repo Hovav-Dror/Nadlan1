@@ -53,17 +53,17 @@
   }
 
   function table(headers, rows, caption) {
-    return '<div class="table-wrap"><table><caption>' + escapeHtml(caption) + '</caption><thead><tr>' +
+    return '<div class="table-wrap" tabindex="0" aria-label="'+escapeHtml(caption)+'"><table><caption>'  + escapeHtml(caption) + '</caption><thead><tr>' +
       headers.map(function (header) { return '<th scope="col">' + escapeHtml(header) + '</th>'; }).join("") +
       '</tr></thead><tbody>' + rows.map(function (row) {
         return '<tr>' + row.map(function (cell, index) {
-          return (index ? '<td>' : '<th scope="row">') + escapeHtml(cell) + (index ? '</td>' : '</th>');
+          return (index ? '<td data-label="'+escapeHtml(headers[index])+'">' : '<th scope="row">') + escapeHtml(cell) + (index ? '</td>' : '</th>');
         }).join("") + '</tr>';
       }).join("") + '</tbody></table></div>';
   }
 
   function normalizeQuery(value) {
-    return String(value || "").normalize("NFKC").replace(/[\u0591-\u05C7]/g, "").replace(/[\s\-־–—"'׳״]+/g, "").toLowerCase();
+    return String(value || "").normalize("NFKC").replace(/[\u0591-\u05C7]/g, "").replace(/יי/g, "י").replace(/[\s\-־–—"'׳״]+/g, "").toLowerCase();
   }
 
   function render(meta) {
@@ -71,30 +71,42 @@
     if (!target || !meta) return;
     var oldSearch = document.getElementById("coverage-city-search");
     var query = oldSearch ? oldSearch.value : "";
-    var detailsWasOpen = Boolean(target.querySelector("details[open]"));
+    var detailsWasOpen = Boolean(target.querySelector("#coverage-extra[open]"));
+    var datesWereOpen = Boolean(target.querySelector("#coverage-dates[open]"));
     var source = meta.source || {};
     var summary = meta.data_summary || {};
     var cities = (meta.cities || []).slice().sort(function (a, b) { return a.name.localeCompare(b.name, "he"); });
     var withAddress = cities.filter(city => city.coverage && city.coverage.rows > city.coverage.missing_address).length;
     target.hidden = false;
     target.innerHTML = '<section class="coverage-panel"><h3>המאגר שטעון באתר</h3>' +
+      '<label class="coverage-search">חיפוש יישוב<input id="coverage-city-search" type="search" placeholder="הקלידו שם יישוב" autocomplete="off" value="' + escapeHtml(query) + '"></label>' +
+      '<p id="coverage-city-count" class="helper-text" aria-live="polite"></p><div id="coverage-city-table"></div>' +
+      '<div id="coverage-pages"><button type="button" class="secondary" id="coverage-prev">הקודם</button>' +
+      '<span id="coverage-position" aria-live="polite"></span><button type="button" class="secondary" id="coverage-next">הבא</button></div>' +
+      '<details class="coverage-detail" id="coverage-dates"' + (datesWereOpen ? ' open' : '') + '><summary>גרסת המאגר, תאריכים והסבר לחוסרים</summary>' +
       '<dl class="coverage-dates"><div><dt>גרסת המקור</dt><dd>' + escapeHtml(source.version === undefined ? "לא ידוע" : source.version) +
       '</dd></div><div><dt>זיהוי גרסת המקור</dt><dd>' + dateText(source.detected_at) +
       '</dd></div><div><dt>הכנת נתוני האתר</dt><dd>' + dateText(summary.generated_at) + '</dd></div></dl>' +
       '<p>ב־' + count(withAddress) + ' מתוך ' + count(cities.length) + ' יישובים יש דיווחים עם כתובת. הספירה כוללת את כל הדיווחים לפני סינון. דירה אחת יכולה להופיע כמה פעמים.</p>' +
       '<p>תאריך הכנת הקבצים שונה מתאריך העסקה האחרונה בכל יישוב. חוסרי כתובת וקומה נספרו אחרי השלמות המידע.</p>' +
-      '<label class="coverage-search">חיפוש יישוב<input id="coverage-city-search" type="search" placeholder="הקלידו שם יישוב" autocomplete="off" value="' + escapeHtml(query) + '"></label>' +
-      '<p id="coverage-city-count" class="helper-text" aria-live="polite"></p><div id="coverage-city-table"></div>' +
-      '<details class="coverage-detail"' + (detailsWasOpen ? ' open' : '') + '><summary>חלקי מכירה, בסיס התאמה וחוסרים נוספים</summary>' +
+      '</details>' +
+      '<details class="coverage-detail" id="coverage-extra"' + (detailsWasOpen ? ' open' : '') + '><summary>חלקי מכירה וחוסרים נוספים ביישובים שבעמוד זה</summary>' +
       '<p>כל אחוז מחושב מתוך כלל רשומות המגורים באותה עיר. ״התאמת עסקה״ ו״ייחוס לפי מזהה״ הם בסיסי השלמה שונים, ואינם אימות עצמאי של זהות הדירה. ייחוס לפי מזהה עשוי להשלים כתובת גם כשהקומה עדיין חסרה.</p><div id="coverage-detail-table"></div></details>' +
       '<p class="helper-text">העסקה האחרונה אינה מבטיחה כיסוי מלא עד אותו יום. השנה של העסקה האחרונה עשויה להיות חלקית או לכלול מעט דיווחים; יש לבדוק זאת לפני השוואת שנים וערים.</p></section>';
 
+    var page=0, pageSize=25;
     function updateTables() {
       var search = document.getElementById("coverage-city-search");
       var normalized = normalizeQuery(search.value);
       var filtered = cities.filter(function (city) { return normalizeQuery(city.name).indexOf(normalized) !== -1; });
-      document.getElementById("coverage-city-count").textContent = "מוצגים " + count(filtered.length) + " מתוך " + count(cities.length) + " יישובים";
-      var primaryRows = filtered.map(function (city) {
+      document.getElementById("coverage-city-count").textContent = "נמצאו " + count(filtered.length) + " מתוך " + count(cities.length) + " יישובים";
+      var pages = Math.ceil(filtered.length / pageSize);
+      document.getElementById("coverage-pages").hidden = pages <= 1;
+      document.getElementById("coverage-prev").disabled = page === 0;
+      document.getElementById("coverage-next").disabled = page + 1 >= pages;
+      document.getElementById("coverage-position").textContent = "עמוד " + (page+1) + " מתוך " + pages;
+      var shown = filtered.slice(page * pageSize, (page + 1) * pageSize);
+      var primaryRows = shown.map(function (city) {
         var c = city.coverage || {}, total = c.rows;
         return [city.name, count(total), dateText(c.min_date), dateText(c.max_date), dateText(c.scraped_to),
           countAndPercent(c.missing_address, total), countAndPercent(c.missing_floor, total)];
@@ -102,7 +114,7 @@
       document.getElementById("coverage-city-table").innerHTML = filtered.length ?
         table(["עיר", "רשומות מגורים", "עסקה ראשונה", "עסקה אחרונה", "איסוף מקור אחרון", "ללא כתובת", "ללא קומה"], primaryRows, "תקופת כיסוי וחוסרים לפי עיר") :
         '<p class="state">לא נמצאה עיר בשם זה במאגר הפעיל. נסו חלק אחר מהשם.</p>';
-      var detailedRows = filtered.map(function (city) {
+      var detailedRows = shown.map(function (city) {
         var c = city.coverage || {}, total = c.rows;
         return [city.name, countAndPercent(c.whole_sales, total), countAndPercent(c.partial_sales, total),
           countAndPercent(c.unknown_share, total), countAndPercent(c.enriched_transactions, total),
@@ -111,7 +123,16 @@
       document.getElementById("coverage-detail-table").innerHTML = filtered.length ?
         table(["עיר", "מכירה מלאה", "מכירה חלקית", "חלק לא ידוע", "התאמת עסקה מחמירה", "ייחוס לפי מזהה", "ללא חדרים", "ללא שטח"], detailedRows, "סוגי המכירות ואיכות השדות — ספירה ואחוז מכלל רשומות העיר") : "";
     }
-    document.getElementById("coverage-city-search").addEventListener("input", updateTables);
+    function changePage(delta) {
+      page += delta;
+      updateTables();
+      var table = document.querySelector("#coverage-city-table .table-wrap");
+      table.focus({preventScroll:true});
+      table.scrollIntoView({block:"start"});
+    }
+    document.getElementById("coverage-prev").onclick=function(){changePage(-1);};
+    document.getElementById("coverage-next").onclick=function(){changePage(1);};
+    document.getElementById("coverage-city-search").addEventListener("input", function(){page=0;updateTables();});
     updateTables();
   }
 

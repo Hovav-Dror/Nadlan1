@@ -79,3 +79,83 @@ assert.equal(context.tableDisplayValue({date:'2023-08-06'},{key:'date',type:'dat
 assert.equal(context.tableDisplayValue({area:null},{key:'area',type:'number'}), '—');
 assert.equal(context.tableDisplayValue({area:0},{key:'area',type:'number'}), '0');
 console.log('PASS: years and cadastral IDs stay ungrouped; dates, currency, zero and missing values remain distinct');
+
+// Exercise the browser-independent parts of the locality picker and coverage view.
+const nodes = {};
+const ui = vm.createContext({
+  window: {},
+  document: {
+    readyState: 'loading', addEventListener() {},
+    getElementById: id => nodes[id],
+    querySelector: () => ({focus() {}, scrollIntoView() {}})
+  },
+  byId: id => nodes[id]
+});
+for (const file of ['data-quality', 'ui-layout']) {
+  vm.runInContext(fs.readFileSync('frontend/assets/' + file + '.js', 'utf8'), ui);
+}
+vm.runInContext(definition('normalizeCityName') + '\n' + definition('citySearchReady'), ui);
+assert.equal(ui.normalizeCityName('הרצליה'), ui.normalizeCityName('הרצלייה'));
+assert.equal(ui.normalizeCityName('תל אביב-יפו'), ui.normalizeCityName('תל אביב – יפו *'));
+nodes['city-select-search'] = {value:'תל'};
+assert.equal(ui.citySearchReady('map', false), false);
+assert.equal(ui.citySearchReady('analysis', false), false);
+assert.equal(ui.citySearchReady('gush', false), true);
+vm.runInContext(definition('resetCitySearch'), ui);
+Object.assign(nodes['city-select-search'], {
+  setCustomValidity(message) { this.error = message; },
+  removeAttribute(name) { assert.equal(name, 'aria-invalid'); }
+});
+ui.resetCitySearch('city-select');
+assert.equal(nodes['city-select-search'].error, '');
+assert.equal(ui.citySearchReady('analysis', false), true);
+nodes['pilot-coverage'] = {querySelector() { return null; }};
+for (const id of ['city-count','pages','prev','next','position','city-table','detail-table']) nodes['coverage-' + id] = {};
+let onSearch;
+const search = nodes['coverage-city-search'] = {value:'', addEventListener(_, handler) { onSearch = handler; }};
+const cities = Array.from({length:26}, (_, i) => ({name:'יישוב ' + i, coverage:{rows:10}}));
+cities.push({name:'הרצלייה', coverage:{rows:20}});
+ui.window.NadlanCoverage.render({cities});
+const rows = id => nodes['coverage-' + id + '-table'].innerHTML.match(/scope="row"/g).length;
+assert.equal(rows('city'), 25);
+assert.equal(nodes['coverage-prev'].disabled, true);
+nodes['coverage-next'].onclick();
+assert.equal(rows('city'), 2);
+assert.equal(rows('detail'), 2);
+assert.equal(nodes['coverage-next'].disabled, true);
+search.value = 'הרצליה';
+onSearch();
+assert.equal(rows('city'), 1);
+assert.match(nodes['coverage-city-table'].innerHTML, /data-label="רשומות מגורים">20/);
+assert.equal(nodes['coverage-pages'].hidden, true);
+search.value = 'אין עיר כזאת';
+onSearch();
+assert.match(nodes['coverage-city-table'].innerHTML, /לא נמצאה/);
+assert.equal(nodes['coverage-detail-table'].innerHTML, '');
+const details = {tagName:'DETAILS', open:false};
+let focused = false;
+ui.window.NadlanLayout.reveal({
+  tagName:'INPUT', parentElement:details, matches:() => true,
+  focus() { assert.equal(details.open, true); focused = true; },
+  scrollIntoView() { assert(focused); }
+});
+assert(focused);
+console.log('PASS: locality variants, unfinished searches, coverage pages and keyboard focus inside closed filters');
+
+// A new colour mode replaces the polygon layer without rebuilding the Leaflet container.
+const callbacks = [];
+let resizes = 0;
+nodes['gush-map-chart'] = {className:'chart map-chart leaflet-map leaflet-container leaflet-touch'};
+nodes['map-color-mode'] = {value:'deals'};
+ui.state = {leafletMap:{invalidateSize() { resizes++; }}};
+ui.L = ui.window.L = {geoJSON() { return {addTo() { return this; }, remove() {}}; }};
+ui.window.setTimeout = callback => callbacks.push(callback);
+vm.runInContext(definition('renderGushMap'), ui);
+const data = {geojson:{features:[{properties:{deals:5}}]}};
+ui.renderGushMap(data);
+nodes['map-color-mode'].value = 'price';
+ui.renderGushMap(data);
+callbacks.forEach(callback => callback());
+assert.equal(resizes, 1);
+assert.match(nodes['gush-map-chart'].className, /leaflet-container leaflet-touch/);
+console.log('PASS: redraw preserves Leaflet touch styles and ignores obsolete resize callbacks');
