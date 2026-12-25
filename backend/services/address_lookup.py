@@ -37,7 +37,7 @@ def lookup_address(source, linked, payload):
     except (TypeError, ValueError, OverflowError):
         raise CalculationServiceError('טווח השנים או הקומה אינם תקינים.') from None
     frame = source.load_city(city)
-    selected = address_mask(frame.FULLADRESS, query)
+    selected = address_mask(frame.FULLADRESS, query, cities=frame.get("city"))
     if floor is not None:
         selected &= pd.to_numeric(frame.floor, errors='coerce').eq(floor)
     matches = frame.loc[selected]

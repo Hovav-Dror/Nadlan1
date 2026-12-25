@@ -6,6 +6,7 @@
     restoringView: sharedViewValue() !== null || new URLSearchParams(window.location.search).has("deal_record"),
     meta: null,
     streets: [],
+    streetAliases: new Map(),
     gushes: [],
     filterOptions: null,
     filterOptionsSignature: "",
@@ -726,9 +727,14 @@
       ]);
       if (requestId !== state.locationRequestId || city !== byId("city-select").value) return;
       state.streets = results[0].data.streets || [];
+      state.streetAliases = new Map(Object.entries(results[0].data.street_aliases || {}));
+      var alternateNames = new Map();
+      state.streetAliases.forEach(function (street, alias) {
+        alternateNames.set(street, (alternateNames.get(street) || []).concat(alias));
+      });
       state.gushes = results[1].data.gushes || [];
       setOptions(byId("street-select"), state.streets.map(function (street) {
-        return { value: street, label: street, searchText: street };
+        return { value: street, label: street, searchText: (alternateNames.get(street) || []).join(" ") };
       }), true);
       setOptions(byId("gush-select"), state.gushes.map(function (gush) {
         var details = [gush.label, "(" + gush.id + ")"];
@@ -5051,7 +5057,10 @@
   }
 
   function setSelectedValues(select, values) {
-    var normalized = new Set((values || []).map(String));
+    var normalized = new Set((values || []).map(function (value) {
+      var name = String(value);
+      return select.id === "street-select" ? state.streetAliases.get(name) || name : name;
+    }));
     Array.from(select.options || []).forEach(function (option) {
       option.selected = normalized.has(String(option.value));
     });

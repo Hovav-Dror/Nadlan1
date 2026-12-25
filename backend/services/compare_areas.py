@@ -20,6 +20,7 @@ from .calculations import (
     summary_by_gush_year,
 )
 from .data_store import DataStore
+from .street_spellings import street_selection
 
 MAX_SELECTED_GUSHES = 15
 LOCATION_FILTER_KEYS = {"cities", "city", "streets", "street", "gushes", "gush", "gush_select", "Gush"}
@@ -196,7 +197,7 @@ def _gushes_from_city_streets(data_store: DataStore, lookup: pd.DataFrame, paylo
     working = lookup.loc[lookup["city"].isin(city_names)]
     if streets:
         normalized_streets = {_normalize_text(street) for street in streets}
-        working = working.loc[working["street"].map(_normalize_text).isin(normalized_streets)]
+        working = working.loc[street_selection(working, normalized_streets)]
     return working["Gush"].dropna().tolist()
 
 

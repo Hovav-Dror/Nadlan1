@@ -14,6 +14,7 @@ from .calculations import (
     remove_price_outliers_by_year,
 )
 from .data_store import DataStore
+from .street_spellings import STREET_ALIASES
 
 
 class FilterMetadataError(Exception):
@@ -220,7 +221,12 @@ def _gush_search_street_matches(
 ) -> List[Dict[str, Any]]:
     streets = street_lookup.dropna(subset=["city", "street", "Gush"]).copy()
     streets["_street_norm"] = streets["street"].astype(str).map(_normalize_text)
-    streets = streets.loc[streets["_street_norm"].str.contains(normalized_query, regex=False)]
+    selected = streets["_street_norm"].str.contains(normalized_query, regex=False)
+    for city, aliases in STREET_ALIASES.items():
+        names = [name for alias, name in aliases.items() if normalized_query in alias]
+        if names:
+            selected |= streets["city"].eq(city) & streets["street"].isin(names)
+    streets = streets.loc[selected]
     if streets.empty:
         return []
 

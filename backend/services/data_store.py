@@ -7,6 +7,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 import pandas as pd
 
 from .cache import TTLCache
+from .street_spellings import STREET_ALIASES, canonicalize_lookup, canonicalize_streets, street_selection
 
 NUMERIC_VARIABLES = [
     "price_millions",
@@ -265,7 +266,7 @@ class DataStore:
             names = pq.read_schema(path).names
         except (OSError, ValueError) as exc:
             raise DataStoreError("City data could not be loaded.") from exc
-        frame = _read_city_frame(path, [c for c in names if c not in excluded])
+        frame = _read_city_frame(path, record["name"], [c for c in names if c not in excluded])
         if "city" in frame.columns:
             frame["city"] = frame["city"].fillna(record["name"])
         return _compact_strings(frame)
@@ -280,6 +281,9 @@ class DataStore:
         city_names = sorted(matches["city"].dropna().unique().tolist())
         by_name = {city["name"]: city for city in self.list_cities()}
         return [by_name[name] for name in city_names if name in by_name]
+
+    def street_aliases(self, city: str) -> Dict[str, str]:
+        return STREET_ALIASES.get(self._resolve_city(city)["name"], {})
 
     def streets_for_city(self, city: str) -> List[str]:
         city_name = self._resolve_city(city)["name"]
@@ -307,9 +311,8 @@ class DataStore:
             return []
 
         lookup = self.load_metadata()["unique_gush_streets"]
-        matches = lookup.loc[
-            (lookup["city"] == city_name) & lookup["street"].astype(str).map(_normalize_text).isin(requested)
-        ]
+        local = lookup.loc[lookup["city"] == city_name]
+        matches = local.loc[street_selection(local, requested)]
         gush_ids = sorted(gush for gush in {_normalize_gush_id(value) for value in matches["Gush"]} if gush is not None)
         known_gushes = {gush["id"]: gush for gush in self.gushes_for_city(city)}
         return [known_gushes.get(gush_id, {"id": gush_id, "label": str(gush_id), "city": city_name}) for gush_id in gush_ids]
@@ -367,9 +370,8 @@ class DataStore:
             lookup = lookup.loc[lookup["city"] == city_name]
 
         working = lookup.dropna(subset=["city", "street", "Gush"]).copy()
-        working["_street_norm"] = working["street"].astype(str).map(_normalize_text)
         from .address_search import address_mask
-        matches = working[address_mask(working["street"], query)]
+        matches = working[address_mask(working["street"], query, cities=working["city"])]
         if matches.empty:
             return []
 
@@ -422,12 +424,17 @@ class DataStore:
         file_name = metadata_record.get("file")
         if not isinstance(file_name, str):
             raise DataStoreError("Required metadata is not in the expected format.")
-        return self._read_parquet(self.data_dir / file_name, "Required metadata could not be loaded.")
+        frame = self._read_parquet(self.data_dir / file_name, "Required metadata could not be loaded.")
+        if metadata_key in {"gush_descriptions", "unique_gush_streets"}:
+            canonicalize_lookup(frame)
+            if metadata_key == "unique_gush_streets":
+                frame = frame.drop_duplicates(ignore_index=True)
+        return frame
 
     def _read_city_parquet(self, city_record: Dict[str, Any]) -> pd.DataFrame:
         path = self.data_dir / "cities" / city_record["file"]
-        frame = _read_city_frame(path)
         expected_city = city_record["name"]
+        frame = _read_city_frame(path, expected_city)
         if "city" in frame.columns:
             frame["city"] = frame["city"].fillna(expected_city)
         frame = _compact_strings(frame)
@@ -516,14 +523,16 @@ class DataStore:
         }
 
 
-def _read_city_frame(path: Path, columns: Optional[List[str]] = None) -> pd.DataFrame:
+def _read_city_frame(path: Path, city: str, columns: Optional[List[str]] = None) -> pd.DataFrame:
     """Read text straight into Arrow-backed strings; Python strings would need ~3x the memory."""
     import pyarrow as pa
     import pyarrow.parquet as pq
 
     arrow_strings = {pa.string(): pd.StringDtype("pyarrow"), pa.large_string(): pd.StringDtype("pyarrow")}
     try:
-        return pq.read_table(path, columns=columns).to_pandas(types_mapper=arrow_strings.get, self_destruct=True)
+        frame = pq.read_table(path, columns=columns).to_pandas(types_mapper=arrow_strings.get, self_destruct=True)
+        canonicalize_streets(frame, city)
+        return frame
     except FileNotFoundError as exc:
         raise DataStoreError("City data could not be loaded.") from exc
     except (OSError, ValueError, ImportError) as exc:

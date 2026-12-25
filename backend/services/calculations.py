@@ -7,6 +7,8 @@ from typing import Any, Iterable, Mapping, Optional, Sequence
 
 import pandas as pd
 
+from .street_spellings import street_selection
+
 PRICE_TYPE_PRICE = "Price"
 PRICE_TYPE_M2 = "Price / m²"
 PRICE_TYPE_ROOM = "Price / Room"
@@ -195,7 +197,7 @@ def apply_common_filters(df: pd.DataFrame, filters: Optional[Mapping[str, Any]])
         if not isinstance(query, str) or len(query) > 160:
             raise CalculationServiceError("כתובת לחיפוש ארוכה מדי או לא תקינה.")
         addresses = result.get("FULLADRESS", pd.Series("", index=result.index))
-        result = result.loc[address_mask(addresses, query)]
+        result = result.loc[address_mask(addresses, query, cities=result.get("city"))]
     location_choice = filters.get("location_basis", "all")
     if not isinstance(location_choice, str) or location_choice not in {"all", "verified"}:
         raise CalculationServiceError("Unknown location basis filter.")
@@ -364,6 +366,8 @@ def _apply_exact_filter(df: pd.DataFrame, column: str, selected: Any) -> pd.Data
     if column not in df.columns or not values:
         return df
     normalized_values = {_normalize_text(value) for value in values}
+    if column == "street":
+        return df.loc[street_selection(df, normalized_values)]
     mask = df[column].map(_normalize_text).isin(normalized_values)
     return df.loc[mask]
 

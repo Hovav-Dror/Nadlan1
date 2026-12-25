@@ -206,12 +206,15 @@ def register_routes(app: Flask) -> None:
     def city_streets(city: str):
         started = time.perf_counter()
         try:
-            streets = _data_store().streets_for_city(city)
+            store = _data_store()
+            streets = store.streets_for_city(city)
+            aliases = store.street_aliases(city)
         except DataStoreError as exc:
             current_app.logger.warning("Street metadata load failed: %s", exc, exc_info=True)
             return _error_response(exc.public_message, started, status_code=404)
 
-        return jsonify(_api_response(data={"city": city, "streets": streets}, meta={"status": "ok"}, warnings=[], started=started))
+        return jsonify(_api_response(data={"city": city, "streets": streets, "street_aliases": aliases},
+                                     meta={"status": "ok"}, warnings=[], started=started))
 
     @app.get("/api/cities/<city>/gushes")
     def city_gushes(city: str):
