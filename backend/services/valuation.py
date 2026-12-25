@@ -72,10 +72,9 @@ def build_valuation_response(data_store: Any, payload: Mapping[str, Any]) -> dic
     if deals.empty:
         raise ValuationError("אין ביישוב מכירות מתאימות עם מחיר ושטח תקינים.")
     latest = deals["_date"].max()
-    pool = deals.loc[deals["_kind"] == subject["kind"]]
-    pool = pool.loc[pool["_date"] >= latest - pd.DateOffset(years=options["years"])]
-    tolerance = options["size_tolerance"]
-    pool = pool.loc[(pool["area"] - subject["area"]).abs() <= subject["area"] * tolerance]
+    pool = deals.loc[(deals["_kind"] == subject["kind"])
+                     & (deals["_date"] >= latest - pd.DateOffset(years=options["years"]))
+                     & ((deals["area"] - subject["area"]).abs() <= subject["area"] * options["size_tolerance"])]
     if subject["rooms"] is not None:
         rooms = pool["rooms"]
         pool = pool.loc[rooms.isna() | (rooms - subject["rooms"]).abs().le(1)]
@@ -170,7 +169,8 @@ def build_address_options(data_store: Any, payload: Mapping[str, Any]) -> dict:
     address = str(payload.get("address") or "").strip()[:160]
     if not city or not address:
         raise ValuationError("יש לבחור יישוב ולהזין כתובת.")
-    frame = data_store.load_city(city)
+    frame = (data_store.city_columns(city, ADDRESS_COLUMNS, cache=True)
+             if hasattr(data_store, "city_columns") else data_store.load_city(city))
     rows = _building_rows(frame, address).copy()
     if rows.empty:
         return {"building": None, "options": [], "deals": 0}
@@ -297,7 +297,7 @@ def _years(date: pd.Timestamp) -> float:
 
 def _price_index(deals: pd.DataFrame):
     """City median price per m² by half-year, smoothed, as a function of time."""
-    recent = deals.loc[deals["_date"] >= deals["_date"].max() - pd.DateOffset(years=12)]
+    recent = deals.loc[deals["_date"] >= deals["_date"].max() - pd.DateOffset(years=12), ["_t", "_ppm2"]]
     half = np.floor(recent["_t"] * 2) / 2
     grouped = recent.groupby(half)["_ppm2"].agg(["median", "size"])
     grouped = grouped.loc[grouped["size"] >= 20]

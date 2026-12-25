@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from threading import Lock
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import pandas as pd
@@ -73,18 +74,27 @@ class DataStore:
         data_dir: Path,
         *,
         metadata_cache_ttl_seconds: int = 3600,
-        city_cache_ttl_seconds: int = 900,
-        city_cache_max_items: int = 4,
+        city_cache_ttl_seconds: int = 300,
+        city_cache_max_items: int = 3,
+        city_cache_max_bytes: int = 80 * 1024**2,
     ):
         self.data_dir = Path(data_dir)
         self.metadata_cache = TTLCache(ttl_seconds=metadata_cache_ttl_seconds, max_items=32)
-        self.city_cache = TTLCache(ttl_seconds=city_cache_ttl_seconds, max_items=city_cache_max_items)
+        self.city_cache = TTLCache(
+            ttl_seconds=city_cache_ttl_seconds, max_items=city_cache_max_items,
+            max_bytes=max(0, city_cache_max_bytes),
+            size_of=lambda frame: int(frame.memory_usage(index=True, deep=True).sum()),
+        )
+        # Serialize cold loads so two Gunicorn threads cannot decode the same
+        # large city twice or create two temporary full frames concurrently.
+        self._city_load_lock = Lock()
 
     def manifest_state(self) -> Dict[str, Any]:
         try:
             manifest = self.load_manifest()
             return {
                 "loaded": True,
+                "location_release": manifest.get("location_release", {}).get("id"),
                 "city_count": len(manifest.get("cities", {})),
                 "total_city_rows": manifest.get("total_city_rows"),
                 "metadata_count": len(manifest.get("metadata", {})),
@@ -120,6 +130,8 @@ class DataStore:
             "tab_availability": tab_availability,
             "map": map_state,
             "data_summary": {
+                "location_release": manifest.get("location_release"),
+                "reviewed_at": manifest.get("mcp_review", {}).get("generated_at"),
                 "city_count": len(manifest.get("cities", {})),
                 "total_city_rows": manifest.get("total_city_rows"),
                 "generated_at": manifest.get("generated_at"),
@@ -228,7 +240,24 @@ class DataStore:
         def load() -> pd.DataFrame:
             return self._read_city_parquet(city_record)
 
-        return self.city_cache.get_or_set(key, load)
+        with self._city_load_lock:
+            return self.city_cache.get_or_set(key, load)
+
+    def city_columns(self, city: str, columns: Sequence[str], *, cache: bool = False) -> pd.DataFrame:
+        """Return requested columns from a full cache hit or a narrow Parquet read."""
+        record = self._resolve_city(city)
+        fields = tuple(columns)
+
+        def load():
+            return _read_city_frame(self.data_dir / "cities" / record["file"], record["name"], list(fields))
+
+        with self._city_load_lock:
+            full = self.city_cache.peek(("city", record["id"]))
+            if full is not None:
+                return full.loc[:, full.columns.intersection(fields)]
+            if cache:
+                return self.city_cache.get_or_set(("columns", record["id"], fields), load)
+            return load()
 
     def load_cities(self, cities: Sequence[str], exclude_columns: Sequence[str] = ()) -> pd.DataFrame:
         """Selected cities in one frame.
@@ -438,8 +467,13 @@ class DataStore:
         if "city" in frame.columns:
             frame["city"] = frame["city"].fillna(expected_city)
         frame = _compact_strings(frame)
-        frame["_record_id"] = (frame["source_id"].astype(str) if "source_id" in frame.columns
-                               else [f"legacy:{expected_city}:{i}" for i in range(len(frame))])
+        if "source_id" in frame:
+            source = frame["source_id"]
+            frame["_record_id"] = (source.fillna("<NA>") if isinstance(source.dtype, pd.StringDtype)
+                                   else source.astype(str))
+        else:
+            frame["_record_id"] = pd.array(
+                [f"legacy:{expected_city}:{i}" for i in range(len(frame))], dtype="string[pyarrow]")
         return frame
 
     def _read_parquet(self, path: Path, public_message: str) -> pd.DataFrame:
@@ -530,7 +564,28 @@ def _read_city_frame(path: Path, city: str, columns: Optional[List[str]] = None)
 
     arrow_strings = {pa.string(): pd.StringDtype("pyarrow"), pa.large_string(): pd.StringDtype("pyarrow")}
     try:
-        frame = pq.read_table(path, columns=columns).to_pandas(types_mapper=arrow_strings.get, self_destruct=True)
+        # Avoid the dataset scanner's parallel prefetch. Convert a few columns
+        # at a time so the entire decoded Arrow table never coexists with pandas.
+        series = {}
+        with pq.ParquetFile(path, pre_buffer=False) as reader:
+            schema = reader.schema_arrow
+            names = [c for c in schema.names if columns is None or c in columns]
+            for start in range(0, len(names), 4):
+                group = names[start:start + 4]
+                batches = reader.iter_batches(batch_size=8192, columns=group, use_threads=False)
+                # Preserve pandas nullable integers and booleans. In particular,
+                # missing statistical areas must retain their original mask.
+                subset = pa.schema([schema.field(c) for c in group], metadata=schema.metadata)
+                table = pa.Table.from_batches(batches, schema=subset)
+                block = table.to_pandas(types_mapper=arrow_strings.get, self_destruct=True,
+                                        split_blocks=True, use_threads=False)
+                for name in group:
+                    values = block[name]
+                    if name != "city" and name in CATEGORY_COLUMNS and isinstance(values.dtype, pd.StringDtype):
+                        values = values.astype("category")
+                    series[name] = values
+                del block, values
+        frame = pd.DataFrame(series, copy=False)
         canonicalize_streets(frame, city)
         return frame
     except FileNotFoundError as exc:
@@ -543,7 +598,7 @@ def _read_city_frame(path: Path, city: str, columns: Optional[List[str]] = None)
 # of the memory and every filtered copy of them is cheap. Unique keys stay text.
 CATEGORY_COLUMNS = ("city", "street", "FULLADRESS", "apt type", "New_Project", "story", "location_basis",
                     "legacy_match", "stat_area_basis", "settlement_code", "quality_flags", "scraped_at",
-                    "verified_street", "verified_FULLADRESS")
+                    "verified_street", "verified_FULLADRESS", "address_status", "floor_status")
 
 
 def _compact_strings(frame: pd.DataFrame) -> pd.DataFrame:

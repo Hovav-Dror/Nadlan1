@@ -114,7 +114,7 @@ for (const id of ['city-count','pages','prev','next','position','city-table','de
 let onSearch;
 const search = nodes['coverage-city-search'] = {value:'', addEventListener(_, handler) { onSearch = handler; }};
 const cities = Array.from({length:26}, (_, i) => ({name:'יישוב ' + i, coverage:{rows:10}}));
-cities.push({name:'הרצלייה', coverage:{rows:20}});
+cities.push({name:'הרצלייה', coverage:{rows:20, estimated_floor:4}});
 ui.window.NadlanCoverage.render({cities});
 const rows = id => nodes['coverage-' + id + '-table'].innerHTML.match(/scope="row"/g).length;
 assert.equal(rows('city'), 25);
@@ -126,7 +126,7 @@ assert.equal(nodes['coverage-next'].disabled, true);
 search.value = 'הרצליה';
 onSearch();
 assert.equal(rows('city'), 1);
-assert.match(nodes['coverage-city-table'].innerHTML, /data-label="רשומות מגורים">20/);
+assert.match(nodes['coverage-city-table'].innerHTML, /data-label="קומה משוערת">4/);
 assert.equal(nodes['coverage-pages'].hidden, true);
 search.value = 'אין עיר כזאת';
 onSearch();

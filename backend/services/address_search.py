@@ -85,6 +85,17 @@ def address_mask(values, query, *, whole_words=False, cities=None):
     return matched
 
 
+def report_address_mask(frame, query):
+    values = frame.get('FULLADRESS', pd.Series('', index=frame.index))
+    selected = address_mask(values, query, cities=frame.get('city'))
+    if 'street' in frame and 'quality_flags' in frame:
+        partial = frame.quality_flags.str.contains('gazetteer_street', na=False)
+        if partial.any():
+            selected.loc[partial] |= address_mask(frame.loc[partial, 'street'], query,
+                                                  cities=frame.loc[partial, 'city'])
+    return selected
+
+
 def _literal_mask(values, query, *, whole_words=False):
     tokens = address_tokens(query)
     if not tokens:

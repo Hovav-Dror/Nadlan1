@@ -86,9 +86,9 @@
       '<details class="coverage-detail" id="coverage-dates"' + (datesWereOpen ? ' open' : '') + '><summary>גרסת המאגר, תאריכים והסבר לחוסרים</summary>' +
       '<dl class="coverage-dates"><div><dt>גרסת המקור</dt><dd>' + escapeHtml(source.version === undefined ? "לא ידוע" : source.version) +
       '</dd></div><div><dt>זיהוי גרסת המקור</dt><dd>' + dateText(source.detected_at) +
-      '</dd></div><div><dt>הכנת נתוני האתר</dt><dd>' + dateText(summary.generated_at) + '</dd></div></dl>' +
+      '</dd></div><div><dt>בדיקת כתובות וקומות</dt><dd>' + dateText(summary.reviewed_at || summary.generated_at) + '</dd></div></dl>' +
       '<p>ב־' + count(withAddress) + ' מתוך ' + count(cities.length) + ' יישובים יש דיווחים עם כתובת. הספירה כוללת את כל הדיווחים לפני סינון. דירה אחת יכולה להופיע כמה פעמים.</p>' +
-      '<p>תאריך הכנת הקבצים שונה מתאריך העסקה האחרונה בכל יישוב. חוסרי כתובת וקומה נספרו אחרי השלמות המידע.</p>' +
+      '<p>מועד הבדיקה אינו תאריך העסקה האחרונה. כתובת מלאה כוללת מספר בית. תיאורי קומה כמו ״שנייה וגג״ מוצגים בנפרד ונכללים בספירת הדיווחים ללא קומה מספרית. ערכים משוערים נכללים בנתונים.</p>' +
       '</details>' +
       '<details class="coverage-detail" id="coverage-extra"' + (detailsWasOpen ? ' open' : '') + '><summary>חלקי מכירה וחוסרים נוספים ביישובים שבעמוד זה</summary>' +
       '<p>כל אחוז מחושב מתוך כלל רשומות המגורים באותה עיר. ״התאמת עסקה״ ו״ייחוס לפי מזהה״ הם בסיסי השלמה שונים, ואינם אימות עצמאי של זהות הדירה. ייחוס לפי מזהה עשוי להשלים כתובת גם כשהקומה עדיין חסרה.</p><div id="coverage-detail-table"></div></details>' +
@@ -109,10 +109,10 @@
       var primaryRows = shown.map(function (city) {
         var c = city.coverage || {}, total = c.rows;
         return [city.name, count(total), dateText(c.min_date), dateText(c.max_date), dateText(c.scraped_to),
-          countAndPercent(c.missing_address, total), countAndPercent(c.missing_floor, total)];
+          countAndPercent(c.missing_address, total), countAndPercent(c.missing_floor, total), count(c.floor_text), count(c.estimated_address), count(c.estimated_floor)];
       });
       document.getElementById("coverage-city-table").innerHTML = filtered.length ?
-        table(["עיר", "רשומות מגורים", "עסקה ראשונה", "עסקה אחרונה", "איסוף מקור אחרון", "ללא כתובת", "ללא קומה"], primaryRows, "תקופת כיסוי וחוסרים לפי עיר") :
+        table(["עיר", "רשומות מגורים", "עסקה ראשונה", "עסקה אחרונה", "איסוף מקור אחרון", "ללא כתובת מלאה", "ללא מספר קומה", "תיאור קומה בלבד", "כתובת משוערת", "קומה משוערת"], primaryRows, "תקופת כיסוי וחוסרים לפי עיר") :
         '<p class="state">לא נמצאה עיר בשם זה במאגר הפעיל. נסו חלק אחר מהשם.</p>';
       var detailedRows = shown.map(function (city) {
         var c = city.coverage || {}, total = c.rows;

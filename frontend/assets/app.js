@@ -123,6 +123,12 @@
   };
 
   var uiTranslations = {
+    "Map updated. Click a polygon to add or remove a Gush.": "המפה עודכנה. לחצו על גוש כדי להוסיף אותו לבחירה או להסיר אותו.",
+    "Gush removed from selection.": "הגוש הוסר מהבחירה.",
+    "Gush added to selection.": "הגוש נוסף לבחירה.",
+    "Choose a city or selected Gush area before loading the map.": "בחרו יישוב או גוש כדי להציג את המפה.",
+    "Auto-updating map...": "המפה מתעדכנת…",
+    "Loading cached Gush polygons...": "גבולות הגושים נטענים…",
     "Real Estate Analysis": "ניתוח נדל\"ן",
     "Analysis Deals": "ניתוח עסקאות",
     "Compare Areas": "השוואת אזורים",
@@ -1909,10 +1915,12 @@
         ["שנת בנייה", row.build_year], ["סתירות ומגבלות", row.conflicts]].filter(field => field[1] != null);
       if (row.legacy_area !== null) details.push(["דיווח מקביל — שטח / חדרים / שנת בנייה", [row.legacy_area,row.legacy_rooms,row.legacy_build_year].map(valueOrDash).join(" / ")]);
       return '<article class="address-result"><header><time dir="ltr">' + escapeHtml(formatDealDate(row.date)) + '</time><strong dir="ltr">' + escapeHtml(price) + '</strong></header>' +
-        '<h3>' + escapeHtml(row.reference_address || "כתובת ייחוס חסרה") + '</h3><p class="history-facts">' +
-        escapeHtml([valueOrDash(row.area) + " מ״ר",valueOrDash(row.rooms) + " חדרים","קומה " + valueOrDash(row.reference_floor),share,calculatedValueNote(row)].filter(Boolean).join(" · ")) + '</p>' +
+        '<h3>' + escapeHtml(row.reference_address || "כתובת חסרה") + locationInfo.badge(row, "address") + '</h3><p class="history-facts">' +
+        escapeHtml([valueOrDash(row.area) + " מ״ר", valueOrDash(row.rooms) + " חדרים",
+          "קומה " + valueOrDash(row.reference_floor ?? row.floor_text)].join(" · ")) +
+        locationInfo.badge(row, "floor") + " · " + escapeHtml([share, calculatedValueNote(row)].filter(Boolean).join(" · ")) + '</p>' +
         '<a href="' + escapeHtml(dealUrl(row.city,row.source_id,state.lookupRequest.include_corrected)) + '">פרטי העסקה והיסטוריית הנכס</a>' +
-        '<details><summary>מקור הדיווח ושיוך הכתובת</summary><dl>' + details.map(function (field) {
+        '<details><summary>מקור הדיווח, הכתובת והקומה</summary><dl>' + details.map(function (field) {
           return '<dt>' + escapeHtml(field[0]) + '</dt><dd>' + escapeHtml(valueOrDash(field[1])) + '</dd>';
         }).join("") + '</dl></details></article>';
     }).join("");
@@ -2265,7 +2273,7 @@
     });
     panel.hidden = false;
     byId("address-lookup-scope").textContent = pilotActive() ?
-      "החיפוש כולל מכירות חלקיות, ללא מסנני הניתוח. מקור הכתובת והקומה מופיע בכל תוצאה." :
+      "החיפוש כולל מכירות חלקיות, ללא מסנני הניתוח. כתובת וקומה מסומנות בנפרד כשהן משוערות. סינון לפי קומה מצריך מספר קומה." :
       "החיפוש במאגר מידע לעם — התמנון, ללא מסנני הניתוח. נתוני רשות המסים החדשים אינם פעילים בגרסה זו.";
     byId("open-address-search").hidden=false;
     document.querySelector('[data-start="lookup"]').disabled = false;
@@ -2308,9 +2316,11 @@
         '<p class="helper-text">במכירה מלאה נבדק הסכום המוצהר ובמכירה חלקית הסכום ללא חלוקה. רק מחירים שנתמכים בהשוואות מקומיות נכללים בתיקון.</p>' +
         '<label>זמינות מידע<select id="' + filterControlId(scope, "data-completeness-select") + '">' +
         '<option value="all">כל הרשומות</option><option value="with_address">יש כתובת</option>' +
-        '<option value="with_floor">יש קומה</option><option value="with_address_and_floor">יש כתובת וקומה</option></select></label>' +
-        '<label>בסיס שיוך כתובת וקומה<select id="' + filterControlId(scope, "location-basis-select") + '"><option value="all">כולל ייחוס לפי מזהה נכס</option><option value="verified">התאמת עסקה מחמירה בלבד</option></select></label>' +
-        '<p class="helper-text">החיפוש והגרפים כוללים כתובות וקומות בייחוס לפי מזהה נכס. השיוך מסומן בטבלה ובנקודות ואינו אימות של אותה דירה. סינון רחוב מוציא רשומות שנותרו ללא רחוב.</p>' +
+        '<option value="with_floor">יש מספר קומה</option><option value="with_address_and_floor">יש כתובת ומספר קומה</option></select></label>' +
+        '<label>בסיס שיוך כתובת וקומה<select id="' + filterControlId(scope, "location-basis-select") + '"><option value="all">כולל ערכים משוערים</option>' +
+        (state.meta.data_summary?.location_release ? '<option value="no_estimates">ללא כתובת או קומה משוערת</option>' : '') +
+        '<option value="verified">התאמה מחמירה למאגר הישן בלבד</option></select></label>' +
+        '<p class="helper-text">הסרת הערכים המשוערים מסירה את העסקה כולה. להסרת עסקאות עם פרטים חסרים השתמשו גם במסנן ״זמינות מידע״.</p>' +
         '<p class="pilot-share-warning" hidden>מכירת 25% במיליון ₪ משקפת שווי יחסי של 4 מיליון ₪. אם הופעל תיקון למכירה חלקית, משתמשים בסכום המדווח ללא חלוקה. כשחלק המכירה חסר או לא תקין, מוצג רק סכום העסקה.</p>';
       anchor.parentElement.insertAdjacentElement("beforebegin", box);
       var schedule = {analysis: scheduleAnalysisAutoUpdate, compare: scheduleCompareAutoUpdate,
@@ -2333,9 +2343,11 @@
       byId(id).addEventListener("change", renderPilotCoverage);
     });
     if (window.NadlanLayout) window.NadlanLayout.refreshAvailability();
+    var reviewed = state.meta.data_summary?.reviewed_at;
     byId("dataset-about").textContent = "במאגר הפעיל " + formatNumber(state.meta.cities.length) +
       " יישובים. מקור הנתונים הוא רשות המסים, גרסה " + state.meta.source.version +
-      ". ברירת המחדל בניתוח היא מכירות מלאות של נכסי מגורים. הנתונים אינם מתעדכנים אוטומטית.";
+      ". ברירת המחדל בניתוח היא מכירות מלאות של נכסי מגורים. הנתונים אינם מתעדכנים אוטומטית." +
+      (reviewed ? " עדכון כתובות וקומות אחרון ב־" + formatDealDate(reviewed.slice(0,10)) + "." : "");
   }
 
   function renderPilotCoverage() {
@@ -2358,7 +2370,8 @@
     var brief = c ? city.name + " · עסקה אחרונה " + formatDealDate(c.max_date) +
       " · עם כתובת " + formatNumber(c.rows - c.missing_address) + " מתוך " + formatNumber(c.rows) :
       ids.length + " יישובים · תאריכי הדיווח שונים בין היישובים";
-    banner.innerHTML = escapeHtml(brief) + ' · <a href="#metadata">פירוט</a>';
+    banner.innerHTML = escapeHtml(brief) + ' · <a href="#metadata">כיסוי ופרטים</a>' +
+      (state.meta.data_summary?.location_release ? ' · <a href="#about">איך מזהים כתובת או קומה משוערת?</a>' : '');
     banner.hidden = false;
   }
 
@@ -3450,18 +3463,57 @@
     });
   }
 
+  var crosswalkNotes = {
+    gazetteer_street: "רחוב לפי תת־חלקה בגזטיר, מספר הבית חסר",
+    nadlan_parcel: "כתובת משוערת לפי חלקה בנדל״ן לעם",
+    nadlan_street_house: "מספר בית משוער לפי רחוב תת־החלקה ועסקאות נוספות באותה חלקה",
+    archive_address: "כתובת לפי פרטי עסקה בארכיון",
+    archive_floor: "קומה לפי פרטי עסקה בארכיון",
+    archive_no_unit: "שיוך משוער ללא תת־חלקה"
+  };
+
+  function crosswalkNote(row) {
+    return String(row.quality_flags || "").split(";").map(function (flag) {
+      return crosswalkNotes[flag];
+    }).filter(Boolean).join(" · ");
+  }
+
   function pilotTableValue(row, key) {
     var value = row[key];
     if (!pilotActive()) return value;
     if (key === "sale_portion") return value > 0 && value <= 1 ? Number((value * 100).toFixed(6)) : null;
+    if (key === "floor" && value == null && row.floor_text) return row.floor_text;
+    if (key === "location_basis" && row.address_status) return locationInfo.explain(row);
+    if (key === "location_basis" && crosswalkNote(row)) {
+      var extra = crosswalkNote(row);
+      if (String(row.quality_flags).includes("archive_floor")) {
+        var existing = {property_reference: "כתובת משוערת לפי מזהה נכס", govmap_property: "כתובת משוערת לפי מזהה נכס ב־GovMap",
+          govmap_building: "כתובת לפי חלקה ב־GovMap", govmap_transaction: "כתובת לפי עסקה ב־GovMap"};
+        if (existing[value]) extra = existing[value] + " · " + extra;
+      }
+      if (row.floor_text) extra += " · תיאור קומה מ־GovMap";
+      if (String(row.quality_flags).includes("govmap_parcel_deal")) extra += " · שיוך משוער ב־GovMap ללא תת־חלקה";
+      return extra;
+    }
+    if (key === "location_basis" && String(row.quality_flags || "").split(";").includes("govmap_parcel_deal")) {
+      return row.location_basis === "govmap_parcel_deal" ? "שיוך משוער לפי פרטי עסקה ב־GovMap ללא תת־חלקה" :
+        "כתובת לפי מזהה הנכס או החלקה, קומה לפי פרטי עסקה ב־GovMap ללא תת־חלקה";
+    }
+    if (key === "location_basis" && row.floor_text) {
+      var addressBasis = {strict_transaction: "כתובת בהתאמה מחמירה", property_reference: "כתובת לפי מזהה נכס",
+        govmap_property: "כתובת לפי מזהה נכס", govmap_building: "כתובת לפי חלקה", govmap_transaction: "פרטי עסקה ב־GovMap"};
+      return (addressBasis[value] || "ללא שיוך כתובת") + " · תיאור הקומה מ־GovMap";
+    }
     if (key === "location_basis") return ({strict_transaction: "התאמת עסקה מחמירה", property_reference: "ייחוס לפי מזהה — לא אומת לעסקה", govmap_transaction: "אותה עסקה ב־GovMap", govmap_property: "ייחוס לפי מזהה ב־GovMap — לא אומת לעסקה", govmap_building: "אותה חלקה ב־GovMap — כתובת הבניין בלבד", unmatched: "ללא שיוך", legacy_record: "כתובת וקומה בדיווח מידע לעם — התמנון"})[value] || "ללא שיוך";
     if (key === "legacy_match") return value === "strict_transaction" ? "התאמת עסקה מאומתת" : "ללא התאמה מאומתת";
     if (key === "quality_flags") {
       if (row.location_basis === "legacy_record") return "לפי הרשומה הישנה; חלק המכירה אינו ידוע";
-      var labels = { missing_address: "כתובת", missing_floor: "קומה", missing_area: "שטח", missing_rooms: "חדרים", location_reference: "כתובת/קומה בייחוס לפי מזהה" };
-      var notes = value ? String(value).split(";").map(function (flag) { return labels[flag] || flag; }) : [];
+      var labels = { govmap_parcel_deal: "שיוך משוער ללא תת־חלקה", floor_text: "תיאור קומה במקור ללא קומה מספרית יחידה", missing_address: "כתובת מלאה חסרה", missing_floor: "קומה חסרה", missing_area: "שטח חסר", missing_rooms: "מספר חדרים חסר", location_reference: "כתובת/קומה בייחוס לפי מזהה" };
+      var notes = value ? String(value).split(";").filter(function (flag) {
+        return !row.address_status || flag !== "location_reference";
+      }).map(function (flag) { return crosswalkNotes[flag] || labels[flag] || flag; }) : [];
       if (row.price_exclusion || row.price_corrected) notes.unshift(calculatedValueNote(row));
-      return notes.join(", ") || "ללא חוסרים בשדות שנבדקו";
+      return notes.join(", ") || (value ? "ראו את שיוך הכתובת והקומה" : "ללא חוסרים בשדות שנבדקו");
     }
     if ((value === null || value === undefined || value === "") && ["floor", "address", "FULLADRESS", "street", "roof", "New_Project", "sale_portion"].indexOf(key) >= 0) return "לא ידוע";
     return value;
@@ -3515,7 +3567,7 @@
     html += "</thead><tbody>" + visibleRows.map(function (row) {
       return '<tr data-row-id="' + escapeHtml(row.id || "") + '">' + columns.map(function (column) {
         var value = tableDisplayValue(row, column);
-        return '<td dir="auto" class="' + textDirectionClass(value) + '">' + escapeHtml(valueOrDash(value)) + "</td>";
+        return '<td dir="auto" class="' + textDirectionClass(value) + '">' + escapeHtml(valueOrDash(value)) + locationInfo.badge(row, column.key) + "</td>";
       }).join("") + "</tr>";
     }).join("") + "</tbody></table>";
     if (processedRows.length > visibleRows.length || processedRows.length !== rows.length) {
@@ -3562,7 +3614,8 @@
         });
         if (!matchesGlobal) return false;
         return columns.every(function (column) {
-          return matchesColumnFilter(pilotTableValue(row, column.key), tableState.filters && tableState.filters[column.key], column);
+          var value = column.key === "floor" && column.filter === "range" ? row.floor : pilotTableValue(row, column.key);
+          return matchesColumnFilter(value, tableState.filters && tableState.filters[column.key], column);
         });
       });
     }
@@ -3730,28 +3783,30 @@
     if(row.area != null && (row.area <= 0 || row.area > 1000))suspect.push("שטח לא שגרתי לנכס מגורים");
     if(row.build_year != null && (row.build_year < 1800 || row.build_year > snapshotYear()+10))suspect.push("שנת בנייה לא שגרתית");
     var amount = row.price_ils != null ? row.price_ils : row.price_millions != null ? row.price_millions * 1000000 : null;
-    var fields = [["שטח (מ״ר)", row.area], ["חדרים", row.rooms], ["קומה", row.floor],
+    var fields = [["שטח (מ״ר)", row.area], ["חדרים", row.rooms], ["קומה", row.floor ?? row.floor_text ?? "לא ידועה"],
       ["סוג נכס", row.apartment_type], ["חלק נמכר", soldShare(row)],
       ["מקור", row.source_label || (row.source_id ? "גרסאות לעם" : "מידע לעם — התמנון")]];
     if (row.full_price_ils != null) fields.push([row.price_corrected ? "◆ מחיר מתוקן לניתוח" : "שווי מחושב לנכס שלם", formatNumber(row.full_price_ils) + " ₪"]);
     if (row.price_corrected) fields.push(["בסיס התיקון", row.price_review_note]);
     var metadata = [["גוש / חלקה / תת־חלקה", row.gush_code],
-      ["בסיס שיוך כתובת וקומה", pilotTableValue(row, "location_basis")],
+      ["שיוך כתובת וקומה", pilotTableValue(row, "location_basis")],
       ["אזור סטטיסטי (למ״ס 2022)", row.stat_area == null ? null : row.stat_area + (row.stat_area_population != null ? " · " + formatNumber(row.stat_area_population) + " תושבים" : "")],
       ["חוסרים והערות", pilotTableValue(row, "quality_flags")], ["מזהה רשומת מקור", row.source_id || row.record_id]];
+    if (row.address_evidence) metadata.push(["מקור השלמת הכתובת", row.address_evidence]);
+    if (row.floor_evidence) metadata.push(["מקור השלמת הקומה", row.floor_evidence]);
+    if (row.govmap_object_id) metadata.push(["מזהה רשומה ב־GovMap", row.govmap_object_id]);
     if (row.socio_cluster != null) fields.push(["אשכול חברתי־כלכלי (1–10)", row.socio_cluster]);
     function fieldMarkup(field) {
-      return '<div class="deal-field"><dt>' + escapeHtml(field[0]) + '</dt><dd dir="auto">' + escapeHtml(valueOrDash(field[1])) + '</dd></div>';
+      return '<div class="deal-field"><dt>' + escapeHtml(field[0]) + '</dt><dd dir="auto">' + escapeHtml(valueOrDash(field[1])) + (field[0] === 'קומה' ? locationInfo.badge(row, 'floor') : '') + '</dd></div>';
     }
     target.innerHTML = '<div class="deal-card"><header class="deal-card-heading"><div><span class="deal-eyebrow">עסקה שנבחרה</span>' +
-      '<h3>' + escapeHtml(row.address || row.street || "כתובת לא ידועה") + '</h3><time dir="ltr">' + escapeHtml(formatDealDate(row.date)) + '</time></div>' +
+      '<h3>' + escapeHtml(row.address || row.street || "כתובת לא ידועה") + locationInfo.badge(row, "address") + '</h3><time dir="ltr">' + escapeHtml(formatDealDate(row.date)) + '</time></div>' +
       (amount == null ? '<strong class="deal-price">מחיר לא ידוע</strong></header>' :
         '<strong class="deal-price">סכום העסקה <bdi dir="ltr">' + escapeHtml(formatNumber(amount)) + ' ₪</bdi></strong></header>') +
       '<div class="deal-navigation"><button data-deal-action="back" class="secondary" type="button">' + (fromValuation ? 'חזרה לאומדן' : state.analysisMode === "chart" && state.latestAnalysisRows.length ? 'סגירת פרטי העסקה וחזרה לגרף' : (state.analysisMode === 'lookup' && state.lookupData ? 'חזרה לתוצאות החיפוש' : 'לתצוגה הראשית')) + '</button><button data-deal-action="building" class="secondary" type="button">כל העסקאות בבניין</button><button data-deal-action="map" class="secondary" type="button">הגוש במפה</button></div>' +
       '<dl class="deal-stats">' + fields.map(fieldMarkup).join("") + '</dl>' +
       (suspect.length ? '<p class="deal-location-note">' + escapeHtml(suspect.join(" · ") + ". הערכים נשמרו כפי שדווחו במקור.") + '</p>' : '') +
-      (row.location_basis === "property_reference" || row.location_basis === "govmap_property" ? '<p class="deal-location-note">הכתובת והקומה משויכות לפי מזהה נכס; לא אומתו לעסקה זו.</p>' : '') +
-      (row.location_basis === "govmap_building" ? '<p class="deal-location-note">הכתובת היא כתובת הבניין לפי GovMap. הקומה לא ידועה.</p>' : '') +
+      (row.location_basis ? '<p class="deal-location-note">' + escapeHtml(pilotTableValue(row, "location_basis")) + '</p>' : '') +
       '<details class="deal-metadata"><summary>זיהוי הנכס, מקור ואיכות הנתונים</summary><dl>' + metadata.map(fieldMarkup).join("") +
       '</dl></details><section id="deal-history" aria-live="polite"></section></div>';
     if (row.record_id && !skipHistory) loadDealHistory(row.city, row.record_id, state.dealRequestId);
@@ -5619,7 +5674,7 @@
       if (force || !edited) input.value = fallback;
       input.dataset.defaultValue = fallback;
       input.placeholder = year ? "ללא הגבלה" : (side === "min" ? "ללא מינימום" : "ללא מקסימום");
-      input.title = "טווח המקור: " + valueOrDash(range.min) + "–" + valueOrDash(range.max) + ". השאירו ריק כדי לא להגביל.";
+      input.title = "הטווח במאגר " + valueOrDash(range.min) + "–" + valueOrDash(range.max) + ". השאירו ריק כדי לא להגביל.";
     });
   }
 

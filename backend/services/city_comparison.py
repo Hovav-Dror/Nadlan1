@@ -27,7 +27,8 @@ SUMMARY_COLUMNS = ("city", "deal year", "price_millions", "area", "rooms")
 SUMMARY_UNUSED_COLUMNS = ("scraped_at", "settlement_code", "quality_flags", "verified_street",
                           "verified_FULLADRESS", "verified_floor", "location_reference_id", "legacy_match",
                           "story", "stat_area_basis", "GUSH", "legacy_record_id",
-                          "source_file", "source", "source_version")
+                          "source_file", "source", "source_version", "stat_area",
+                          "stat_area_population", "socio_cluster", "_record_id")
 LOCATION_FILTER_KEYS = {"cities", "city"}
 
 
@@ -152,7 +153,19 @@ def _filtered_summary_deals(data_store: DataStore, city_ids: Sequence[str], filt
     column they need several times the small server's free memory.
     """
     frames = getattr(data_store, "iter_city_frames", None)
-    source = frames(city_ids, SUMMARY_UNUSED_COLUMNS) if frames else [data_store.load_cities(city_ids)]
+    excluded = SUMMARY_UNUSED_COLUMNS + ("address_evidence", "floor_evidence")
+    if filters.get("address"):
+        excluded = tuple(c for c in excluded if c != "quality_flags")
+    if not filters.get("address") and filters.get("data_completeness", "all") in ("all", "with_floor"):
+        excluded += ("FULLADRESS",)
+    if filters.get("location_basis", "all") == "all":
+        excluded += ("location_basis",)
+    # Nested filter groups may reference any of these columns. Only narrow
+    # the projection further for plain price, year, area and room selections.
+    if filters.keys() <= {"deal_year_range", "rooms_select", "area_range", "price_range", "sale_portion", "include_corrected"}:
+        excluded += ("street", "Gush", "floor", "build_year", "building age", "build_floors",
+                     "roof", "New_Project", "apt type")
+    source = frames(city_ids, excluded) if frames else [data_store.load_cities(city_ids)]
     kept: List[pd.DataFrame] = []
     raw_rows = 0
     for frame in source:
@@ -420,6 +433,7 @@ def _raw_rows(df: pd.DataFrame) -> List[Dict[str, Any]]:
             "area",
             "rooms",
             "floor",
+            "floor_text", "address_status", "floor_status",
             "roof",
             "apt type",
             "New_Project",

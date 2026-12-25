@@ -2867,6 +2867,14 @@ body[data-active-tab="analysis"]:has(#budget-trend:not([hidden])) :is(#share-vie
 
 /* Keep the first budget search short and the next steps near the result counts. */
 #panel-budget > .panel-heading { border:0; padding:0; margin-bottom:4px; }
+.budget-planning { display:flex; flex-wrap:wrap; align-items:center; gap:0 16px; font-size:14px; }
+.budget-planning a, .new-design-link { color:var(--accent-strong); font-weight:600; text-underline-offset:3px; }
+.budget-planning a { display:inline-flex; align-items:center; min-height:36px; }
+@media (max-width:980px) {
+  #panel-budget > .panel-heading { gap:2px; }
+  .budget-planning { gap:0 12px; }
+  .budget-planning a { min-height:44px; }
+}
 #panel-budget > .panel-heading h2, #budget-intro { margin:0; }
 #budget-coverage { margin:4px 0 12px; }
 #budget-primary > details[open] { grid-column:1/-1; }

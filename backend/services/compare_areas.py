@@ -369,6 +369,7 @@ def _raw_rows(df: pd.DataFrame) -> List[Dict[str, Any]]:
         "area",
         "rooms",
         "floor",
+        "floor_text", "address_status", "floor_status",
         "roof",
         "apt type",
         "New_Project",

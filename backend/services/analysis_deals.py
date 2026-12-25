@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import pandas as pd
 
+from .location_notes import location_note
 from .price_reviews import REVIEW_COLUMNS
 from .calculations import (
     PRICE_TYPE_M2,
@@ -499,6 +500,8 @@ def _table_rows(df: pd.DataFrame) -> List[Dict[str, Any]]:
                 "street": _display_value(row.get("street")),
                 "gush": _display_value(row.get("Gush")),
                 "address": _display_address(row),
+                "address_status": _display_value(row.get("address_status")),
+                "floor_status": _display_value(row.get("floor_status")),
                 "deal_year": _compact_number(row.get("deal year")),
                 "price_millions": _compact_number(row.get("price_millions")),
                 "price_per_m2": _compact_number(row.get("price_per_m2")),
@@ -507,6 +510,10 @@ def _table_rows(df: pd.DataFrame) -> List[Dict[str, Any]]:
                 "area": _compact_number(row.get("area")),
                 "rooms": _compact_number(row.get("rooms")),
                 "floor": _compact_number(row.get("floor")),
+                "floor_text": _display_value(row.get("floor_text")),
+                "address_evidence": _display_value(row.get("address_evidence")),
+                "floor_evidence": _display_value(row.get("floor_evidence")),
+                "govmap_object_id": _display_value(row.get("govmap_object_id")),
                 "roof": _display_value(row.get("roof")),
                 "apartment_type": _display_value(row.get("apt type")),
                 "new_project": _display_value(row.get("New_Project")),
@@ -729,9 +736,22 @@ def _nunique(values: Any) -> int:
 def _tooltip(row: Mapping[str, Any]) -> Optional[str]:
     if "location_basis" in row or row.get("price_corrected"):
         basis = {"strict_transaction": "כתובת וקומה בהתאמת עסקה מחמירה", "property_reference": "כתובת/קומה בייחוס לפי מזהה; לא אומתו לעסקה זו", "govmap_transaction": "כתובת וקומה מאותה עסקה ב־GovMap", "govmap_property": "כתובת/קומה של הדירה לפי GovMap; לא אומתו לעסקה זו", "govmap_building": "כתובת הבניין לפי GovMap", "unmatched": "כתובת או קומה לא ידועות"}
-        parts = [_date_value(row.get("date")), _display_address(row),
-                 "קומה: " + str(_display_value(row.get("floor"))),
-                 basis.get(str(row.get("location_basis")), ""), row.get("GUSH")]
+        floor = _display_value(row.get("floor"))
+        if floor is None:
+            floor = _display_value(row.get("floor_text"))
+        label = basis.get(str(row.get("location_basis")), "")
+        if _display_value(row.get("floor_text")):
+            label = "תיאור הקומה לפי דיווח ב־GovMap"
+        label = location_note(row.get("quality_flags")) or label
+        address = _display_address(row)
+        if row.get("address_status"):
+            label = ""
+            if address and row.get("address_status") == "estimated":
+                address += " (כתובת משוערת)"
+            if floor is not None and row.get("floor_status") == "estimated":
+                floor = str(floor) + " (קומה משוערת)"
+        parts = [_date_value(row.get("date")), address,
+                 "קומה: " + str(floor) if floor is not None else None, label, row.get("GUSH")]
         share = pd.to_numeric(row.get("sale_portion"), errors="coerce")
         if row.get("price_corrected"):
             parts.extend([f'מחיר מתוקן {row["full_price_ils"]:,.0f} ₪',
@@ -751,6 +771,8 @@ def _display_address(row: Mapping[str, Any]) -> Any:
     full_address = _display_value(row.get("FULLADRESS"))
     if full_address:
         return full_address
+    if "gazetteer_street" in str(row.get("quality_flags", "")):
+        return str(row.get("street")) + " (מספר בית חסר)"
     if "source_id" in row:
         return None
 

@@ -69,15 +69,21 @@ def create_app(config_object: Optional[type] = None) -> Flask:
     if isinstance(app.json, DefaultJSONProvider):
         app.json.ensure_ascii = False
 
+    # The optional legacy lookup must share the worker's total memory budget.
+    budget_bytes = max(0, app.config.get("CITY_CACHE_MAX_MIB", 80)) * 1024**2
+    legacy_bytes = budget_bytes // 4 if app.config.get("LEGACY_DATA_DIR") else 0
     data_store = DataStore(
         app.config["DATA_DIR"],
         metadata_cache_ttl_seconds=app.config["METADATA_CACHE_TTL_SECONDS"],
         city_cache_ttl_seconds=app.config["CITY_CACHE_TTL_SECONDS"],
         city_cache_max_items=app.config["CITY_CACHE_MAX_ITEMS"],
+        city_cache_max_bytes=budget_bytes - legacy_bytes,
     )
     app.extensions["nadlan2_data_store"] = data_store
     if app.config.get("LEGACY_DATA_DIR"):
-        app.extensions["legacy_address_store"] = DataStore(app.config["LEGACY_DATA_DIR"], city_cache_max_items=2)
+        app.extensions["legacy_address_store"] = DataStore(
+            app.config["LEGACY_DATA_DIR"], city_cache_max_items=2, city_cache_max_bytes=legacy_bytes,
+            city_cache_ttl_seconds=app.config["CITY_CACHE_TTL_SECONDS"])
 
     register_routes(app)
     register_error_handlers(app)
@@ -99,6 +105,12 @@ def _release_memory_after_requests(app: Flask) -> None:
         trim = libc.malloc_trim
     except (OSError, AttributeError):
         return
+
+    # Expiry can also happen without an HTTP request. Release only unused
+    # allocator pages, without clearing live data or interrupting requests.
+    for name in ("nadlan2_data_store", "legacy_address_store"):
+        if name in app.extensions:
+            app.extensions[name].city_cache.on_idle_expire = lambda: trim(0)
 
     @app.teardown_request
     def _trim(_exc):
@@ -572,9 +584,21 @@ def register_routes(app: Flask) -> None:
     def download_gush_performance_summary():
         return _csv_download(build_gush_performance_summary_download, "Gush performance summary download")
 
-    @app.get("/")
-    def frontend_index():
+    @app.get("/classic")
+    def frontend_classic():
         return send_from_directory(frontend_dir, "index.html")
+
+    @app.get("/")
+    @app.get("/street")
+    def frontend_index():
+        # Keep /street for saved preview links, including query strings and fragments.
+        page = (frontend_dir / "index.html").read_text(encoding="utf-8")
+        entrance = (frontend_dir / "street.html").read_text(encoding="utf-8")
+        page = page.replace("</head>", (
+            '<link rel="stylesheet" href="assets/street.css?v=20261225-main1">\n'
+            '<script src="assets/street.js?v=20261225-main1" defer></script>\n</head>'
+        ), 1)
+        return page.replace("<body>", '<body class="street">' + entrance, 1)
 
     @app.get("/assets/<path:filename>")
     def frontend_assets(filename: str):

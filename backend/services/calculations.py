@@ -248,15 +248,18 @@ def apply_common_filters(df: pd.DataFrame, filters: Optional[Mapping[str, Any]])
     # is never modified; copying it up front only doubled the request's memory.
     result = df
     if filters.get("address"):
-        from .address_search import address_mask
+        from .address_search import report_address_mask
         query = filters["address"]
         if not isinstance(query, str) or len(query) > 160:
             raise CalculationServiceError("כתובת לחיפוש ארוכה מדי או לא תקינה.")
-        addresses = result.get("FULLADRESS", pd.Series("", index=result.index))
-        result = result.loc[address_mask(addresses, query, cities=result.get("city"))]
+        result = result.loc[report_address_mask(result, query)]
     location_choice = filters.get("location_basis", "all")
-    if not isinstance(location_choice, str) or location_choice not in {"all", "verified"}:
+    if not isinstance(location_choice, str) or location_choice not in {"all", "verified", "no_estimates"}:
         raise CalculationServiceError("Unknown location basis filter.")
+    if location_choice == "no_estimates":
+        if not {"address_status", "floor_status"}.issubset(result.columns):
+            raise CalculationServiceError("המאגר הנוכחי אינו כולל סיווג נפרד לכתובת ולקומה.")
+        result = result.loc[result.address_status.ne("estimated") & result.floor_status.ne("estimated")]
     if location_choice == "verified" and "location_basis" in result.columns:
         result = result.loc[result["location_basis"].eq("strict_transaction")]
     share_choice = filters.get("sale_portion", "all")

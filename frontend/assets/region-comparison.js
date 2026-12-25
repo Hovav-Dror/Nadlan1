@@ -138,11 +138,12 @@ window.budgetTrend=function({rows,query,start,end,fmt,postJson,below}) {
       (query.include_partial?" כולל מכירות חלקיות בשווי מחושב":" במכירות מלאות")+(query.include_corrected?" ועם מחירים מתוקנים":"")+
       (below?". כולל יישובים מתחת לסף.":". הסף לכל יישוב נבדק על פני כל התקופה.")+" רבעוני הקצה עשויים להיות חלקיים. △ פחות מחמש עסקאות.";
     const data=[...groups].map(([q,[p,s]])=>[q,[p.length,median(p),median(s)],s.length]);
-    get(".table-wrap").innerHTML="<table><thead><tr><th>רבעון</th><th>עסקאות</th><th>חציון ₪</th><th>חציון ₪ למ״ר</th><th>עם שטח</th></tr></thead><tbody>"+
-      data.map(([q,v,n])=>"<tr><th scope='row'><bdi>"+q+"</bdi></th>"+[...v,n].map((x,i)=>"<td>"+fmt(x)+((i===2?n:v[0])<5&&x?" △":"")+"</td>").join("")+"</tr>").join("")+"</tbody></table>";
+    const columns=["עסקאות","מחיר חציוני (₪)","חציון למ״ר (₪)","עם נתוני שטח"];
+    get(".table-wrap").innerHTML="<table><thead><tr><th>רבעון</th>"+columns.map(label=>"<th>"+label+"</th>").join("")+"</tr></thead><tbody>"+
+      data.map(([q,v,n])=>"<tr><th scope='row'><bdi>"+q+"</bdi></th>"+[...v,n].map((x,i)=>'<td data-label="'+columns[i]+'">'+fmt(x)+((i===2?n:v[0])<5&&x?" △":"")+"</td>").join("")+"</tr>").join("")+"</tbody></table>";
     const select=get("select");
     select.onchange=()=>window.Plotly?.react(get("[data-graph]"),[{type:"bar",x:data.map(r=>r[0]),y:data.map(r=>r[1][select.value]),marker:{color:"#155686"}}],
-      {height:280,margin:{t:18,l:76,r:18,b:60},xaxis:{type:"category"}},{responsive:true,displaylogo:false});
+      {height:280,margin:{t:18,l:52,r:48,b:66},xaxis:{type:"category",automargin:true},yaxis:{automargin:true}},{responsive:true,displaylogo:false});
     select.onchange();
   }
   display(rows,start,end);

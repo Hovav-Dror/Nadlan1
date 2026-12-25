@@ -13,7 +13,6 @@ class PilotConfig(Config):
     LEGACY_DATA_DIR: Optional[Path] = Config.PROJECT_ROOT / 'data'
     APP_NAME = 'ניתוח נדל״ן — פיילוט גרסאות לעם'
     APP_VERSION = '0.3.0-over-pilot'
-    CITY_CACHE_MAX_ITEMS = 4
 
 
 if __name__ == '__main__':

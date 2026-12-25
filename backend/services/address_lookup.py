@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from .address_search import address_mask, address_tokens
+from .address_search import report_address_mask, address_tokens
 from .calculations import CalculationServiceError, property_keys, with_sale_prices
 
 
@@ -37,7 +37,7 @@ def lookup_address(source, linked, payload):
     except (TypeError, ValueError, OverflowError):
         raise CalculationServiceError('טווח השנים או הקומה אינם תקינים.') from None
     frame = source.load_city(city)
-    selected = address_mask(frame.FULLADRESS, query, cities=frame.get("city"))
+    selected = report_address_mask(frame, query)
     if floor is not None:
         selected &= pd.to_numeric(frame.floor, errors='coerce').eq(floor)
     matches = frame.loc[selected]
@@ -82,6 +82,9 @@ def _address_row(row: pd.Series, city: str) -> dict:
         price = None if millions is None else millions * 1e6
     street = _text(row.get('street'))
     legacy = 'source_id' not in row
+    address = _text(row.FULLADRESS)
+    if not address and 'gazetteer_street' in _text(row.get('quality_flags')):
+        address = street + ' (מספר בית חסר)'
     return {
         'city': city, 'date': row._date, 'gush_code': _text(row._key) or None, 'price_ils': price,
         'declared_amount': _number(row.get('declared_amount')),
@@ -89,7 +92,11 @@ def _address_row(row: pd.Series, city: str) -> dict:
         'source': 'מידע לעם — התמנון' if legacy else 'גרסאות לעם — רשות המסים',
         'sale_portion': _number(row.get('sale_portion')), 'area': _number(row.area),
         'rooms': _number(row.rooms), 'build_year': _number(row.build_year),
-        'reference_address': _text(row.FULLADRESS), 'reference_streets': [street] if street else [],
+        'address_status': _text(row.get('address_status')) or None,
+        'floor_status': _text(row.get('floor_status')) or None,
+        'reference_address': address, 'reference_streets': [street] if street else [],
+        'floor_text': _text(row.get('floor_text')) or None,
+        'quality_flags': _text(row.get('quality_flags')) or None,
         'reference_floor': _number(row.floor), 'location_basis': _text(row.get('location_basis')) or 'legacy_record',
         'legacy_reference_ids': [f'{city}:{row.name}'] if legacy else [],
         'legacy_area': None, 'legacy_rooms': None, 'legacy_build_year': None,
