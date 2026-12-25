@@ -2,10 +2,10 @@
 import pandas as pd
 
 from .analysis_deals import _table_rows, _with_display_calculations
-from .calculations import CalculationServiceError, property_key, property_keys
+from .calculations import CalculationServiceError, property_key, property_keys, with_sale_prices
 
 
-def deal_history(current, legacy, city, record_id):
+def deal_history(current, legacy, city, record_id, *, include_corrected=False):
     if not city or not record_id or len(record_id) > 200:
         raise CalculationServiceError('נדרשים עיר ומזהה רשומה תקינים.')
     new = current.load_city(city)
@@ -26,7 +26,9 @@ def deal_history(current, legacy, city, record_id):
     else:
         candidates = found.copy()
     # Keep separate source records visible; same-date partial sales are not repeat sales.
-    prepared = _with_display_calculations(candidates, 'Price')
+    if 'sale_portion' in new and 'sale_portion' not in candidates:
+        candidates = candidates.assign(sale_portion=float('nan'))
+    prepared = _with_display_calculations(with_sale_prices(candidates, include_corrected=include_corrected), 'Price')
     rows = _table_rows(prepared)
     for row in rows:
         is_legacy = row['record_id'].startswith('legacy:')

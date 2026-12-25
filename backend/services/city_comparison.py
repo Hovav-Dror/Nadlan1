@@ -24,9 +24,9 @@ MAX_SELECTED_CITIES = 20
 SUMMARY_COLUMNS = ("city", "deal year", "price_millions", "area", "rooms")
 # Per-deal text the city/year summary never reads; leaving it out of a 20-city load
 # is most of that request's memory.
-SUMMARY_UNUSED_COLUMNS = ("source_id", "scraped_at", "settlement_code", "quality_flags", "verified_street",
+SUMMARY_UNUSED_COLUMNS = ("scraped_at", "settlement_code", "quality_flags", "verified_street",
                           "verified_FULLADRESS", "verified_floor", "location_reference_id", "legacy_match",
-                          "story", "stat_area_basis", "GUSH", "declared_amount", "legacy_record_id",
+                          "story", "stat_area_basis", "GUSH", "legacy_record_id",
                           "source_file", "source", "source_version")
 LOCATION_FILTER_KEYS = {"cities", "city"}
 
@@ -402,6 +402,10 @@ def _raw_rows(df: pd.DataFrame) -> List[Dict[str, Any]]:
             "location_basis",
             "location_reference_id",
             "sale_portion",
+            "price_ils",
+            "full_price_ils",
+            "price_exclusion",
+            "price_corrected", "correction_ils", "price_review_note", "price_peer_count",
             "quality_flags",
             "legacy_match",
             "city",

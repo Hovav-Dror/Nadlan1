@@ -39,6 +39,28 @@ def check_selection():
     assert edited["estimate"]["count"] == 69
     assert sum(t["count"] for t in edited["tiers"]) == 69
     assert not edited["comparables"][0]["included"]
+    # Only the normalized amounts satisfy the lower price and per-m² gates
+    # for the smallest share. Invalid shares cannot contribute to the estimate.
+    frame = store.load_city('דוגמה').iloc[:11].copy()
+    frame["sale_portion"] = [1, 1, .25, .25, .5, .5, .02, None, 0, -1, 1.1]
+    frame["price_millions"] = [4., 4., 1., 1., 2., 2., .08, 4., 4., 4., 4.]
+    raw = frame.copy()
+    market = SimpleNamespace(load_city=lambda _: frame)
+    for options in [{}, {"include_partial": False}, {"include_partial": "false"}]:
+        try:
+            build_valuation_response(market, {**request, "options": options})
+        except ValuationError:
+            continue
+        raise AssertionError("Partial sales must require explicit opt-in")
+    enabled = {**request, "options": {"include_partial": True}}
+    mixed = build_valuation_response(market, enabled)
+    assert mixed["estimate"]["value"] == 4_000_000 and mixed["estimate"]["price_per_m2"] == 50_000
+    assert mixed["estimate"]["count"] == 7 and mixed["partial_count"] == 5
+    quarter = next(row for row in mixed["comparables"] if row["sale_portion"] == .25)
+    assert quarter["price_ils"] == 1_000_000 and quarter["price"] == quarter["full_price_ils"] == 4_000_000
+    revised = build_valuation_response(market, {**enabled, "toggle_ids": [quarter["id"]]})
+    assert revised["estimate"]["count"] == 6 and revised["partial_count"] == 4
+    pd.testing.assert_frame_equal(frame, raw)
     for query in ["הגפן", "גפן 80", "הג 8", "8", "רחוב לא קיים 8"]:
         invalid = {**request, "address": query}
         assert not build_address_options(store, invalid)["options"]

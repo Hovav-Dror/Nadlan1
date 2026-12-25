@@ -111,7 +111,8 @@ def register_routes(app: Flask) -> None:
         started = time.perf_counter()
         try:
             data = deal_history(_data_store(), app.extensions.get("legacy_address_store"),
-                                request.args.get("city"), request.args.get("record"))
+                                request.args.get("city"), request.args.get("record"),
+                                include_corrected=request.args.get("include_corrected") == "1")
         except (DataStoreError, CalculationServiceError) as exc:
             return _error_response(exc.public_message, started, status_code=400)
         return jsonify(_api_response(data=data, meta={"status": "ok"}, warnings=[], started=started))
@@ -569,10 +570,10 @@ def _api_response(
     payload = request.get_json(silent=True) if request.is_json else None
     if (data is not None and isinstance(payload, dict)
             and hasattr(_data_store(), "load_manifest")
-            and _data_store().load_manifest().get("source", {}).get("pilot")):
+            and _data_store().load_manifest().get("default_filters", {}).get("sale_portion") == "full"):
         filters = payload.get("filters")
         if isinstance(filters, dict) and filters.get("sale_portion", "full") != "full":
-            warnings.append("מחירי המקור מתייחסים לחלק שנמכר; לא בוצע נרמול למחיר נכס שלם.")
+            warnings.append("במכירה חלקית מחלקים את סכום העסקה בחלק שנמכר, למעט במחירים שתוקנו לפי השוואות מקומיות. דיווחים ללא חלק תקין אינם נכללים בחישובי המחיר.")
     return {
         "data": data,
         "meta": meta,

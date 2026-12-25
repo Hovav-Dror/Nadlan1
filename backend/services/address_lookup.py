@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 
 from .address_search import address_mask, address_tokens
-from .calculations import CalculationServiceError, property_keys
+from .calculations import CalculationServiceError, property_keys, with_sale_prices
 
 
 def _number(value):
@@ -62,6 +62,15 @@ def lookup_address(source, linked, payload):
     rows.extend(_address_row(row, city_name) for _, row in refs.iterrows())
     rows = [r for r in rows if r['date'] and str(start) <= r['date'][:4] <= str(end)]
     rows.sort(key=lambda r: (r['date'], r['source_id']))
+    if rows:
+        prices = with_sale_prices(pd.DataFrame(rows), include_corrected=payload.get('include_corrected', False))
+        for row, price in zip(rows, prices.to_dict('records')):
+            row['full_price_ils'] = _number(price['full_price_ils'])
+            row['price_exclusion'] = _text(price['price_exclusion']) or None
+            row['price_corrected'] = price['price_corrected']
+            row['price_review_note'] = _text(price.get('price_review_note')) or None
+            row['correction_ils'] = _number(price.get('correction_ils'))
+            row['price_peer_count'] = _number(price.get('price_peer_count'))
     return {'rows': rows, 'counts': {'records': len(rows), 'distinct_dates': len({r['date'] for r in rows}),
                                      'reference_properties': len(keys)}, 'warnings': [warning]}
 
@@ -75,6 +84,7 @@ def _address_row(row: pd.Series, city: str) -> dict:
     legacy = 'source_id' not in row
     return {
         'city': city, 'date': row._date, 'gush_code': _text(row._key) or None, 'price_ils': price,
+        'declared_amount': _number(row.get('declared_amount')),
         'source_id': _text(row.get('_record_id', row.get('source_id', f'legacy:{city}:{row.name}'))),
         'source': 'מידע לעם — התמנון' if legacy else 'גרסאות לעם — רשות המסים',
         'sale_portion': _number(row.get('sale_portion')), 'area': _number(row.area),
@@ -121,6 +131,7 @@ def _linked_rows(old, new, refs, keys, city_name):
             conflicts.append('מזהה המקושר לכתובות או לקומות שונות בנתוני מידע לעם — התמנון')
         rows.append({
             'date':row._date, 'gush_code':row._key, 'price_ils':_number(row.get('deal_amount')),
+            'declared_amount':_number(row.get('declared_amount')),
             'sale_portion':_number(row.sale_portion), 'area':_number(row.area), 'rooms':_number(row.rooms),
             'build_year':_number(row.build_year), 'reference_address':' / '.join(addresses),
             'reference_streets':sorted(set(source_refs.get('street', pd.Series(dtype=str)).map(_text)) - {''}),

@@ -2479,6 +2479,8 @@ input[aria-invalid="true"] { border-color: #a12525; outline-color: #a12525; }
 .valuation-options[open] summary { margin-bottom:12px; }
 .valuation-option-grid .checkbox-field { flex-direction:row; align-items:center; gap:8px; font-weight:500; }
 .valuation-option-grid .checkbox-field input { width:18px; height:18px; min-height:18px; margin:0; }
+.partial-sales-option { display:flex; flex-direction:row; align-items:center; gap:8px; margin:12px 0 0; cursor:pointer; }
+.partial-sales-option input { width:18px; height:18px; min-height:0; margin:0; flex:none; }
 .valuation-actions { margin:14px 0; gap:12px; align-items:center; font-size:14px; color:var(--muted); }
 .valuation-summary { scroll-margin-block-end:16px; display:flex; flex-wrap:wrap; align-items:center; gap:14px 36px; background:#edf6f5; color:var(--accent-strong); padding:14px 18px; border-inline-start:4px solid var(--accent); font-size:15px; line-height:1.5; }
 .valuation-summary strong { display:block; font-size:clamp(28px,3vw,38px); font-variant-numeric:tabular-nums; }

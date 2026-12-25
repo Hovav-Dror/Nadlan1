@@ -1,4 +1,4 @@
-"""Estimate from comparable full sales. All selection and weighting happens here."""
+"""Estimate from comparable sales, using full sales unless partial sales are requested."""
 from __future__ import annotations
 
 import math
@@ -9,7 +9,8 @@ import numpy as np
 import pandas as pd
 
 from .address_search import address_mask, address_tokens
-from .calculations import CalculationServiceError, plausible_area
+from .calculations import CalculationServiceError, MAX_PRICE_PER_M2_ILS, plausible_area, with_sale_prices
+from .price_reviews import REVIEW_COLUMNS
 
 KIND_TYPES = {
     "apartment": {"דירה בבית קומות", "ד. מגורים"},
@@ -36,10 +37,17 @@ class ValuationError(CalculationServiceError):
     pass
 
 
+ADDRESS_COLUMNS = ("FULLADRESS", "area", "rooms", "floor", "date", "apt type")
+DEAL_COLUMNS = ADDRESS_COLUMNS + ("price_millions", "street", "build_year", "building age",
+                                  "source_id", "GUSH", "Gush", "stat_area")
+
+
 def build_valuation_response(data_store: Any, payload: Mapping[str, Any]) -> dict:
     subject = _subject(payload)
     options = _options(payload)
-    frame = data_store.load_city(subject["city"])
+    columns = DEAL_COLUMNS + ("sale_portion", "deal_amount", "declared_amount")
+    frame = (data_store.city_columns(subject["city"], columns)
+             if hasattr(data_store, "city_columns") else data_store.load_city(subject["city"]))
     if frame.empty:
         raise ValuationError("אין עסקאות ביישוב שנבחר.")
 
@@ -49,9 +57,10 @@ def build_valuation_response(data_store: Any, payload: Mapping[str, Any]) -> dic
     place = {"matched": "building", "building": str(building["FULLADRESS"].iloc[0]),
              "street": _mode(building["street"]), "gush": _num(_mode(building["Gush"])),
              "stat_area": _num(_mode(building["stat_area"])) if "stat_area" in building else None}
-    deals = _usable_deals(frame)
+    deals = _usable_deals(frame, include_partial=options["include_partial"], include_corrected=options["include_corrected"])
+    del frame, building
     if deals.empty:
-        raise ValuationError("אין ביישוב מכירות מלאות עם מחיר ושטח.")
+        raise ValuationError("אין ביישוב מכירות מתאימות עם מחיר ושטח תקינים.")
     latest = deals["_date"].max()
     pool = deals.loc[deals["_kind"] == subject["kind"]]
     pool = pool.loc[pool["_date"] >= latest - pd.DateOffset(years=options["years"])]
@@ -105,6 +114,8 @@ def build_valuation_response(data_store: Any, payload: Mapping[str, Any]) -> dic
                   for i, n in kept["_tier"].value_counts().sort_index().items()],
         "comparables": [_comp_row(row) for _, row in chosen.head(MAX_RETURNED).iterrows()],
         "comparables_total": len(chosen),
+        "partial_count": int(kept["sale_portion"].lt(1).sum()),
+        "corrected_count": int(kept["price_corrected"].sum()),
         "warnings": [] if index is not None else ["אין די נתונים להתאמה לפי זמן. המחירים מוצגים בערכי מועד המכירה."],
     }
 
@@ -207,7 +218,9 @@ def _options(payload: Mapping[str, Any]) -> dict:
     size = raw.get("size", "normal")
     scope = raw.get("scope", "auto")
     recency = raw.get("recency", "normal")
-    if (not isinstance(size, str) or size not in SIZE_TOLERANCE
+    if (type(raw.get("include_partial", False)) is not bool
+            or type(raw.get("include_corrected", False)) is not bool
+            or not isinstance(size, str) or size not in SIZE_TOLERANCE
             or not isinstance(scope, str) or scope not in SCOPE_TIERS
             or not isinstance(recency, str) or recency not in RECENCY_HALF_LIFE):
         raise ValuationError("אפשרות השוואה לא תקינה.")
@@ -217,25 +230,35 @@ def _options(payload: Mapping[str, Any]) -> dict:
         "size_tolerance": SIZE_TOLERANCE[size],
         "scope": scope,
         "recency": recency,
+        "include_partial": raw.get("include_partial", False),
+        "include_corrected": raw.get("include_corrected", False),
         "exclude_new": bool(raw.get("exclude_new")),
         "exclude_ground": bool(raw.get("exclude_ground")),
     }
 
 
-def _usable_deals(frame: pd.DataFrame) -> pd.DataFrame:
+def _usable_deals(frame: pd.DataFrame, *, include_partial: bool = False, include_corrected: bool = False) -> pd.DataFrame:
     if "sale_portion" not in frame:
         raise ValuationError("אין מידע על חלק הנכס שנמכר. אי אפשר לחשב אומדן ממאגר זה.")
-    fields = ["date", "area", "rooms", "price_millions", "apt type", "street", "FULLADRESS",
-              "floor", "build_year", "building age", "source_id", "GUSH", "Gush", "stat_area"]
-    deals = frame.loc[frame["sale_portion"].eq(1), frame.columns.intersection(fields)].copy()
-    deals["_date"] = pd.to_datetime(deals["date"], errors="coerce")
-    deals["area"] = pd.to_numeric(deals["area"], errors="coerce")
-    deals["rooms"] = pd.to_numeric(deals["rooms"], errors="coerce").where(lambda r: r.between(0.5, 19))
-    price = pd.to_numeric(deals["price_millions"], errors="coerce")
-    keep = deals["_date"].notna() & price.gt(0.1) & plausible_area(deals["area"], deals["rooms"])
-    deals = deals.loc[keep].copy()
-    deals["_ppm2"] = pd.to_numeric(deals["price_millions"], errors="coerce") * 1_000_000 / deals["area"]
-    deals = deals.loc[deals["_ppm2"].between(2_000, 250_000)]
+    # Both the city time adjustment and the selected comparisons use these values.
+    frame = with_sale_prices(frame, include_corrected=include_corrected)
+    # Compute eligibility on individual columns before copying any sale rows.
+    dates = pd.to_datetime(frame["date"], errors="coerce")
+    area = pd.to_numeric(frame["area"], errors="coerce")
+    rooms = pd.to_numeric(frame["rooms"], errors="coerce").where(lambda r: r.between(0.5, 19))
+    price = pd.to_numeric(frame["price_millions"], errors="coerce")
+    ppm2 = price * 1_000_000 / area
+    keep = (dates.notna() & price.gt(0.1)
+            & plausible_area(area, rooms) & ppm2.between(2_000, MAX_PRICE_PER_M2_ILS))
+    if not include_partial:
+        keep &= frame["sale_portion"].eq(1)
+    deals = frame.loc[keep, frame.columns.intersection(DEAL_COLUMNS + REVIEW_COLUMNS)].copy()
+    deals["sale_portion"] = pd.to_numeric(frame.loc[keep, "sale_portion"])
+    deals["price_ils"] = frame.loc[keep, "price_ils"]
+    deals["_date"] = dates.loc[keep]
+    deals["area"] = area.loc[keep]
+    deals["rooms"] = rooms.loc[keep]
+    deals["_ppm2"] = ppm2.loc[keep]
     deals["_kind"] = deals["apt type"].astype(object).map(KIND_BY_TYPE)
     deals["_t"] = deals["_date"].dt.year + (deals["_date"].dt.dayofyear - 0.5) / 366.0
     return deals
@@ -317,6 +340,7 @@ def _estimate(values: pd.Series, weights: pd.Series, area: float) -> dict:
 
 
 def _comp_row(row: pd.Series) -> dict:
+    value = round(float(row["price_millions"]) * 1_000_000)
     return {
         "id": str(row["source_id"]),
         "included": bool(row["_included"]),
@@ -327,7 +351,13 @@ def _comp_row(row: pd.Series) -> dict:
         "rooms": _num(row.get("rooms")),
         "floor": _num(row.get("floor")),
         "build_year": _num(row.get("build_year")),
-        "price": round(float(row["price_millions"]) * 1_000_000),
+        "price": value,
+        "price_ils": round(float(row["price_ils"])),
+        "sale_portion": float(row["sale_portion"]),
+        "full_price_ils": value,
+        "price_corrected": bool(row["price_corrected"]),
+        "price_review_note": _text(row.get("price_review_note")) or None,
+        "price_peer_count": _num(row.get("price_peer_count")),
         "price_per_m2": round(float(row["_ppm2"])),
         "adjusted_per_m2": round(float(row["_adjusted"])),
         "tier": int(row["_tier"]),

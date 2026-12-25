@@ -84,6 +84,7 @@ for (const id of ['pilot-address-lookup','address-lookup-scope','open-address-se
   inputs[id]={hidden:true,addEventListener(type){bindings.push([id,type]);}};
 }
 inputs['city-select']={value:'tel_aviv_yafo'};
+inputs['lookup-include-corrected']={parentElement:{}};
 context.state={meta:{cities:[{id:'tel_aviv_yafo',name:'תל אביב -יפו'}]}};
 context.pilotActive=()=>false;
 context.MAJOR_CITY_COUNT=20;
@@ -94,6 +95,7 @@ vm.runInContext(['majorCityFirstOptions','attachCitySearch','setupAddressLookup'
 context.setupPilotControls();
 assert.equal(inputs['open-address-search'].hidden,false);
 assert.equal(inputs['pilot-address-lookup'].hidden,false);
+assert.equal(inputs['lookup-include-corrected'].parentElement.hidden,true);
 assert.equal(inputs['address-lookup-city'].value,'tel_aviv_yafo');
 assert.equal(inputs['address-lookup-city'].options[0].value,'tel_aviv_yafo');
 assert(inputs['tab-valuation'].hidden && inputs['lookup-valuation'].hidden);

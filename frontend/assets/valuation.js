@@ -14,23 +14,30 @@ window.initValuation = function ({postJson, dealUrl, escapeHtml, formatDealDate,
 
   function render(data, refreshTable) {
     const {estimate: e, subject, comparables, comparables_total: total} = data;
+    const partial = field("include-partial").checked;
+    const corrected = field("include-corrected").checked;
+    const scope = partial ? " דיווחי מכירה · מכירות חלקיות בחישוב " + data.partial_count : " מכירות מלאות";
     const tiers = data.tiers.map(t => t.label + " " + t.count).join(" · ");
     field("summary").innerHTML =
-      '<div><span>אומדן לפי ' + e.count + ' מכירות מלאות</span><strong><bdi dir="ltr">' + amount(e.value) +
+      '<div><span>אומדן לפי ' + e.count + scope + '</span><strong><bdi dir="ltr">' + amount(e.value) +
       '</bdi></strong>' + amount(e.price_per_m2) + ' למ״ר</div>' +
       '<div><b>' + escapeHtml(subject.building) + ' · ' + subject.area + ' מ״ר</b>' +
       '<p>נתוני היישוב עד ' + formatDealDate(data.data_through) + '</p><p>' + escapeHtml(tiers) + '</p></div>';
     const preview = total > comparables.length ? 'מוצגות ' + comparables.length + ' העסקאות בעלות המשקל הגבוה מתוך ' + total + ' מועמדות. ' : "";
-    field("notes").textContent = preview + data.warnings.join(" ");
+    const shareNote = data.partial_count ? "כל דיווח חלקי נספר בנפרד. כמה דיווחים עשויים להתייחס לאותה דירה באותו יום. " : "";
+    field("notes").textContent = preview + shareNote + (corrected ? "מחירים מתוקנים באומדן " + data.corrected_count + ". " : "") + data.warnings.join(" ");
     field("range").textContent = 'המחצית האמצעית של המחירים המשוקללים, בהתאמה לשטח הדירה, היא בין ' +
       amount(e.low) + ' ל־' + amount(e.high) + '. הטווח מתאר את העסקאות שנבחרו. מחיר המכירה בפועל עשוי לחרוג ממנו.';
     if (refreshTable) {
+      table.querySelectorAll("[data-share-column]").forEach(th => { th.hidden = !partial && !corrected; });
       table.querySelector("tbody").innerHTML = comparables.map(row => {
         const date = formatDealDate(row.date);
-        const link = escapeHtml(dealUrl(subject.city, row.id));
+        const link = escapeHtml(dealUrl(subject.city, row.id, corrected));
         const location = escapeHtml(row.address || row.gush || "—");
         const checked = row.included ? " checked" : "";
-        const cells = [amount(row.price), row.area, row.rooms, row.floor, row.build_year, row.tier_label,
+        const prices = partial || corrected ? [amount(row.price_ils), (row.sale_portion*100).toLocaleString("he-IL",{maximumFractionDigits:6})+"%", amount(row.price)] : [amount(row.price)];
+        if (row.price_corrected) prices[2] += " · ◆ מחיר מתוקן · " + row.price_review_note;
+        const cells = [...prices, row.area, row.rooms, row.floor, row.build_year, row.tier_label,
           amount(row.adjusted_per_m2), row.weight].map(n => "<td>" + escapeHtml(n ?? "—") + "</td>").join("");
         return '<tr><td><input type="checkbox" data-valuation-id="' + escapeHtml(row.id) + '"' + checked +
           ' aria-label="לכלול את המכירה מ־' + date + ' ב' + location + '"></td><td><a href="' + link + '">' +
@@ -59,6 +66,8 @@ window.initValuation = function ({postJson, dealUrl, escapeHtml, formatDealDate,
       rooms: value("rooms"), floor: value("floor"), build_year: value("build-year"),
       toggle_ids: toggles.map(box => box.dataset.valuationId),
       options: {
+        include_partial: field("include-partial").checked,
+        include_corrected: field("include-corrected").checked,
         years: value("years"), size: value("size"), scope: value("scope"), recency: value("recency"),
         exclude_new: field("exclude-new").checked, exclude_ground: field("exclude-ground").checked
       }

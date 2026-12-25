@@ -91,6 +91,14 @@ function chartMembership() {
   assert(overflow.some(group => group.label.startsWith('ערכים נוספים')));
   assert(overflow.some(group => group.label === 'לא ידוע'));
   check(Array.from({length: 13}, (_, i) => i));
+  const corrected = context.analysisChartSpec([1, 2, 1].map((facet, i) =>
+    ({facet, id: String(i), date: '2024-04-15', y: 2, price_corrected: i < 2})), {}).traces;
+  const marked = corrected.filter(t => t.legendgroup === 'corrected');
+  assert.equal(marked.length, 2);
+  assert.equal(marked.filter(t => t.showlegend).length, 1);
+  assert(marked.every(t => t.marker.symbol === 'diamond' && t.marker.color === '#ff971c'));
+  assert.deepEqual(Array.from(marked, t => t.customdata[0]).sort(), ['0','1']);
+  assert.deepEqual(Array.from(corrected).flatMap(t => Array.from(t.customdata)).sort(), ['0','1','2']);
   enabled = false;
   assert.equal(check([1, 2, null]).length, 1);
   console.log('PASS: missing, overflow and literal facet values preserve exact plotted membership');

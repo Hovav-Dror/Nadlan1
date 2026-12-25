@@ -8,6 +8,7 @@ from typing import Any, Iterable, Mapping, Optional, Sequence
 import pandas as pd
 
 from .street_spellings import street_selection
+from .price_reviews import apply_reviews
 
 PRICE_TYPE_PRICE = "Price"
 PRICE_TYPE_M2 = "Price / m²"
@@ -20,6 +21,10 @@ SPECIAL_UNKNOWN_VALUE = 999
 MIN_PLAUSIBLE_AREA = 15
 MAX_PLAUSIBLE_AREA = 1000
 MIN_AREA_PER_ROOM = 8
+# Apply the valuation ceiling to extrapolated prices only. Without usable
+# area, 50M is above the 99.99th percentile of national full sales (~34M).
+MAX_PRICE_PER_M2_ILS = 250_000
+MAX_PARTIAL_VALUE_WITHOUT_AREA_ILS = 50_000_000
 MIN_RELIABLE_YEAR_SAMPLE = 10
 MAX_OUTLIER_YEAR_WINDOW = 5
 
@@ -28,6 +33,52 @@ class CalculationServiceError(Exception):
     def __init__(self, public_message: str):
         super().__init__(public_message)
         self.public_message = public_message
+
+
+def _partial_price_exclusions(df: pd.DataFrame, shares: pd.Series, prices: pd.Series) -> pd.Series:
+    """Flag unreliable extrapolations without assuming what a reported share refers to."""
+    high_unit_price = f"שווי מחושב מעל {MAX_PRICE_PER_M2_ILS:,} ₪ למ״ר"
+    high_total = f"שווי מחושב מעל {MAX_PARTIAL_VALUE_WITHOUT_AREA_ILS // 1_000_000} מיליון ₪ ללא שטח אמין"
+    reasons = pd.Series(index=df.index, dtype=pd.CategoricalDtype([high_unit_price, high_total]))
+    partial = shares.gt(0) & shares.lt(1)
+    if not partial.any():
+        return reasons
+    area = pd.to_numeric(df["area"], errors="coerce") if "area" in df else pd.Series(index=df.index, dtype=float)
+    rooms = df["rooms"] if "rooms" in df else pd.Series(index=df.index, dtype=float)
+    usable = plausible_area(area, rooms).fillna(False)
+    reasons.loc[partial & usable & prices.gt(area * MAX_PRICE_PER_M2_ILS)] = high_unit_price
+    reasons.loc[partial & ~usable & prices.gt(MAX_PARTIAL_VALUE_WITHOUT_AREA_ILS)] = high_total
+    return reasons
+
+
+def with_sale_prices(df: pd.DataFrame, *, include_corrected: bool = False) -> pd.DataFrame:
+    """Keep reported ILS separately and use whole-property millions for analysis.
+
+    Work on a projection, never on cached city data. Legacy snapshots have no
+    portion column and retain their existing price semantics.
+    """
+    if type(include_corrected) is not bool:
+        raise CalculationServiceError("בחירת הכללת המחירים המתוקנים אינה תקינה.")
+    if "sale_portion" not in df or not ("price_millions" in df or "price_ils" in df):
+        return df
+    result = df.copy(deep=False)
+    if "price_ils" in df:
+        reported = df["price_ils"]
+    else:
+        reported = pd.to_numeric(df["price_millions"], errors="coerce") * 1e6
+        if "deal_amount" in df:
+            reported = pd.to_numeric(df["deal_amount"], errors="coerce").fillna(reported)
+    result["price_ils"] = reported
+    shares = pd.to_numeric(df["sale_portion"], errors="coerce")
+    prices = pd.to_numeric(reported, errors="coerce") / shares.where(shares.gt(0) & shares.le(1))
+    prices = prices.replace([float("inf"), -float("inf")], float("nan"))
+    # Keep the original amount and share for inspection, even when the
+    # implied price is unsafe to use. This runs before optional IQR trimming.
+    result["price_exclusion"] = _partial_price_exclusions(df, shares, prices)
+    prices = apply_reviews(result, prices, include_corrected)
+    result["full_price_ils"] = prices.where(result["price_exclusion"].isna())
+    result["price_millions"] = result["full_price_ils"] / 1e6
+    return result
 
 
 def price_used(row_or_df: Any, price_type: str) -> Any:
@@ -85,11 +136,14 @@ def remove_price_outliers_by_year(df: pd.DataFrame, column: str = "price_million
     filtered_frames: list[pd.DataFrame] = [
         working.loc[working["_nadlan2_year"].isna() | working["_nadlan2_price"].isna()]
     ]
+    priced = working["_nadlan2_price"].notna()
     min_year = min(years)
     max_year = max(years)
 
     for current_year in years:
-        year_data = working.loc[working["_nadlan2_year"] == current_year]
+        year_data = working.loc[priced & working["_nadlan2_year"].eq(current_year)]
+        if year_data.empty:
+            continue
         reference_data = year_data
 
         if len(year_data) < MIN_RELIABLE_YEAR_SAMPLE:
@@ -98,7 +152,7 @@ def remove_price_outliers_by_year(df: pd.DataFrame, column: str = "price_million
                 window_start = max(min_year, current_year - window_size)
                 window_end = min(max_year, current_year + window_size)
                 reference_data = working.loc[
-                    (working["_nadlan2_year"] >= window_start) & (working["_nadlan2_year"] <= window_end)
+                    priced & working["_nadlan2_year"].between(window_start, window_end)
                 ]
                 window_size += 1
 
@@ -131,7 +185,7 @@ def remove_price_outliers_global_iqr(df: pd.DataFrame, *, multiplier: float = 1.
     iqr = q3 - q1
     lower_bound = q1 - multiplier * iqr
     upper_bound = q3 + multiplier * iqr
-    return df.loc[(values >= lower_bound) & (values <= upper_bound)].copy()
+    return df.loc[values.isna() | values.between(lower_bound, upper_bound)].copy()
 
 
 def requested_metric(payload: Mapping[str, Any]) -> Any:
@@ -185,8 +239,10 @@ def apply_transaction_filters(df: pd.DataFrame, filters: Optional[Mapping[str, A
 
 
 def apply_common_filters(df: pd.DataFrame, filters: Optional[Mapping[str, Any]]) -> pd.DataFrame:
-    if filters is None or df.empty:
+    if filters is None:
         return df.copy()
+    if df.empty:
+        return with_sale_prices(df.copy(), include_corrected=filters.get("include_corrected", False)) if "sale_portion" in filters else df.copy()
 
     # Every filter below returns a new frame, so the source (often a cached city)
     # is never modified; copying it up front only doubled the request's memory.
@@ -243,6 +299,10 @@ def apply_common_filters(df: pd.DataFrame, filters: Optional[Mapping[str, Any]])
         include_unknown=_include_unknown(filters, "rooms"),
     )
     result = _apply_range_filter(result, "area", _range_value(filters, "area", "area_range"))
+    # A first, location-only pass must not change the source prices.
+    if "sale_portion" in filters and "sale_portion" in result:
+        result = with_sale_prices(result.copy() if result is df else result,
+                                  include_corrected=filters.get("include_corrected", False))
     result = _apply_range_filter(result, "price_millions", _range_value(filters, "price_millions", "price_range"))
     result = _apply_price_per_m2_filter(result, _range_value(filters, "price_per_m2", "price_per_m2_range"))
     result = _apply_range_filter(result, "deal year", _range_value(filters, "deal year", "deal_year_range", "year"))
