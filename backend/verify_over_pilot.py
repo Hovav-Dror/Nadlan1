@@ -16,9 +16,13 @@ class PilotConfig(RunningPilotConfig):
     # This suite validates the original strict enrichment snapshot. Normal-route
     # reference links are verified separately by verify_linked_pilot.py.
     DATA_DIR = ROOT / 'data_over'
-from backend.services.calculations import apply_transaction_filters, apply_common_filters
+from backend.services.calculations import apply_transaction_filters, apply_common_filters, summary_by_city_year, with_sale_prices
+from backend.services.address_lookup import lookup_address
 from backend.services.downloads import _normalize_value
-from backend.services.analysis_deals import _table_rows
+from backend.services.analysis_deals import _table_rows, build_analysis_deals_response
+from backend.services.deal_history import deal_history
+from backend.services.downloads import build_analysis_download
+from backend.services.filter_metadata import build_filter_options_from_frame
 
 
 def verify_matching():
@@ -60,6 +64,110 @@ def verify_matching():
     table_frame=good.assign(sale_portion=.0001, FULLADRESS=None, _date_sort=pd.Timestamp('2020-01-01'), _deal_id='test')
     table_row=_table_rows(table_frame)[0]
     assert table_row['sale_portion']==.0001 and table_row['address'] is None
+
+
+def verify_partial_prices():
+    shares = [1, .25, 0, -1, 1.1, None]
+    frame = pd.DataFrame({
+        'city': 'test', 'date': '2025-06-01', 'deal year': 2025, 'GUSH': '1-2-3',
+        'area': 100, 'rooms': 4, 'sale_portion': shares,
+        'deal_amount': [2_000_000] + [1_000_000] * 5,
+        'price_millions': [2.] + [1.] * 5, '_record_id': list('abcdef'),
+    })
+    original = frame.copy()
+
+    class Store:
+        def load_cities(self, cities):
+            return frame
+
+        def load_city(self, city):
+            return frame
+
+    store = Store()
+    base = {'city': 'test', 'remove_price_outliers': False}
+    assert build_analysis_deals_response(store, base)['points'][0]['y'] == 2
+    partial = {**base, 'filters': {'sale_portion': 'partial', 'price_range': [4, 4],
+                                   'price_per_m2_range': [40, 40]}}
+    for metric, expected in [('Price', 4), ('Price / m²', 40), ('Price / Room', 1)]:
+        data = build_analysis_deals_response(store, {**partial, 'price_type': metric})
+        assert [point['y'] for point in data['points']] == [expected]
+        assert data['insights']['median'] == expected
+        row, = data['table_rows']
+        assert (row['price_ils'], row['sale_portion'], row['full_price_ils']) == (1_000_000, .25, 4_000_000)
+    assert apply_transaction_filters(frame, {'sale_portion': 'partial', 'price_range': [1, 1]}).empty
+    projected = apply_transaction_filters(frame.drop(columns='deal_amount'), partial['filters'])
+    assert apply_transaction_filters(projected, partial['filters']).price_millions.tolist() == [4]
+    ranges = build_filter_options_from_frame(frame, [])['ranges']
+    assert ranges['price_millions']['max'] == 4 and ranges['price_per_m2']['max'] == 40
+    mixed = build_analysis_deals_response(store, {**base, 'filters': {'sale_portion': 'all'}})
+    assert mixed['insights']['median'] == 3 and mixed['insights']['valid_price_deals'] == 2
+    assert len(mixed['points']) == 2 and len(mixed['table_rows']) == 6
+    unknown = build_analysis_deals_response(store, {**base, 'filters': {'sale_portion': 'unknown'}})
+    assert not unknown['points'] and len(unknown['table_rows']) == 4
+    assert all(r['price_ils'] == 1_000_000 and r['full_price_ils'] is None
+               and r['price_per_m2'] is None and r['price_per_room'] is None for r in unknown['table_rows'])
+    history = deal_history(store, None, 'test', 'b')['deal']
+    assert history['price_ils'] == 1_000_000 and history['full_price_ils'] == 4_000_000
+    csv = pd.read_csv(StringIO(build_analysis_download(store, partial)['content']))
+    assert csv['Reported Price ILS'].tolist() == [1_000_000]
+    assert csv['Whole Property Value ILS'].tolist() == [4_000_000]
+    assert csv.deal_amount.tolist() == [1_000_000] and csv['Price Per M2'].tolist() == [40]
+    pd.testing.assert_frame_equal(frame, original)
+
+
+def verify_extreme_partial_prices():
+    # Same fraction, very different amounts. A tiny share alone is not a reason to exclude a sale.
+    frame = pd.DataFrame({
+        'city': 'test', 'date': '2016-03-17', 'deal year': 2016, 'GUSH': '1-2-3',
+        'FULLADRESS': 'הרצל 95', 'floor': 2, 'build_year': 1960, 'rooms': 3,
+        'area': [318, 80, 80, None, 10, 80, 400],
+        'sale_portion': [.001, .001, .5, .01, .01, .5, 1],
+        'deal_amount': [1_413_333, 2_000, 10_000_000, 500_000, 500_001, 10_000_001, 110_000_000],
+        '_record_id': list('abcdefg'),
+    })
+    frame['price_millions'] = frame.deal_amount / 1e6
+    original = frame.copy()
+    priced = with_sale_prices(frame)
+    assert priced.price_exclusion.notna().tolist() == [True, False, False, False, True, True, False]
+    assert priced.price_millions.dropna().tolist() == [2, 20, 50, 110]
+    pd.testing.assert_frame_equal(priced, with_sale_prices(priced))
+    assert with_sale_prices(frame.drop(columns='deal_amount')).price_exclusion.equals(priced.price_exclusion)
+    assert build_filter_options_from_frame(frame, [])['ranges']['price_millions']['max'] == 110
+    summary = summary_by_city_year(priced, 'mean').iloc[0]
+    assert (summary.n_deals, summary.n_valid, summary.price_millions) == (7, 4, 45.5)
+    assert apply_transaction_filters(frame, {'sale_portion': 'partial', 'price_range': [51, 2000]}).empty
+
+    class Store:
+        def load_cities(self, cities):
+            return frame
+
+        def load_city(self, city):
+            return frame
+
+    store = Store()
+    query = {'city': 'test', 'filters': {'sale_portion': 'partial'}, 'remove_price_outliers': False}
+    result = build_analysis_deals_response(store, query)
+    assert result['insights']['matching_deals'] == 6 and len(result['points']) == 3
+    assert any('מתוכן 3 עקב שווי חריג' in warning for warning in result['warnings'])
+    row = next(r for r in result['table_rows'] if r['record_id'] == 'a')
+    assert (row['price_ils'], row['sale_portion']) == (1_413_333, .001)
+    assert all(row[key] is None for key in ('price_used', 'full_price_ils', 'price_per_m2', 'price_per_room'))
+    assert '250,000' in row['price_exclusion']
+    for trim in (True, False):
+        only = build_analysis_deals_response(store, {
+            **query, 'remove_price_outliers': trim, 'filters': {'sale_portion': 'partial', 'area_range': [318, 318]},
+        })
+        assert not only['points'] and only['insights']['matching_deals'] == 1
+        assert only['table_rows'][0]['price_exclusion'] == row['price_exclusion']
+    history = deal_history(store, None, 'test', 'a')['deal']
+    lookup = lookup_address(store, None, {'city': 'test', 'address': 'הרצל 95'})['rows']
+    for item in (history, next(r for r in lookup if r['source_id'] == 'a')):
+        assert item['full_price_ils'] is None and item['price_exclusion'] == row['price_exclusion']
+    csv = pd.read_csv(StringIO(build_analysis_download(store, query)['content']))
+    excluded = csv[csv['Price Exclusion Reason'].notna()]
+    assert sorted(excluded['Reported Price ILS']) == [500_001, 1_413_333, 10_000_001]
+    assert excluded[['Whole Property Value ILS', 'Price Millions', 'Price Per M2', 'Price Per Room']].isna().all().all()
+    pd.testing.assert_frame_equal(frame, original)
 
 
 def verify_snapshot_and_api():
@@ -121,6 +229,12 @@ def verify_snapshot_and_api():
         assert post('/api/compare/summary',compare_payload)['counts']['filtered_deals']==compare_expected
         compare_rows=post('/api/compare/raw',compare_payload)['rows']
         assert all({'sale_portion','quality_flags','legacy_match'} <= set(row) for row in compare_rows)
+        for row in compare_rows:
+            if row['price_exclusion']:
+                assert row['full_price_ils'] is None and row['price_millions'] is None
+                assert choice == 'partial' or row['price_peer_count'] >= 8
+            else:
+                assert abs(row['full_price_ils'] * row['sale_portion'] - row['price_ils']) < .01
         response=client.post('/api/download/analysis',json=payload)
         assert response.status_code==200
         csv=pd.read_csv(StringIO(response.data.decode('utf-8-sig')))
@@ -128,10 +242,13 @@ def verify_snapshot_and_api():
         assert {'Gush Code','sale_portion','source_id','source_version','quality_flags','legacy_match'}<=set(csv.columns)
         assert csv.sale_portion.eq(1).all() if choice=='full' else csv.sale_portion.between(0,1,inclusive='neither').all()
     legacy=create_app().extensions['nadlan2_data_store']
-    assert legacy.response_cache.cache_dir!=store.response_cache.cache_dir
+    assert legacy.load_manifest().get('dataset_id') != store.load_manifest().get('dataset_id')
+    assert legacy.city_cache is not store.city_cache
     print(json.dumps({'result':'PASS','cities':20,'totals':totals},ensure_ascii=False,indent=2))
 
 
 if __name__=='__main__':
     verify_matching()
+    verify_partial_prices()
+    verify_extreme_partial_prices()
     verify_snapshot_and_api()

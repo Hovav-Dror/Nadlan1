@@ -55,7 +55,11 @@ async function staleResults() {
     postJson(){posts++; return new Promise((yes,no)=>{resolve=yes;reject=no;});},
     renderAnalysisChart(){},renderSelectedDeal(){},renderMetrics(){},renderTable(){},analysisColumns:()=>[],
     persistSharedView(){},rememberNavigation(){},setNotice(){},warningText:()=>'',emptyText:()=>'',activateTab(){}},
-    ['analysisNeedsUpdate','updateAnalysisFreshness','runAnalysis','previewExport']);
+    ['analysisNeedsUpdate','updateAnalysisFreshness','citySearchReady','runAnalysis','previewExport']);
+  nodes['city-select-search'].value='pending';
+  await c.runAnalysis({auto:true});
+  assert.equal(posts,0,'An unfinished locality must not refresh results for the previous selection');
+  nodes['city-select-search'].value='';
   let run=c.runAnalysis(); resolve({data:{table_rows:[{price:4}]}}); await run;
   assert.equal(state.latestAnalysisData.insight_snapshot_year,2026,'Keep collection year attached to the displayed result');
   assert(!c.analysisNeedsUpdate());

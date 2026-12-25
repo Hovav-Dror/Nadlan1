@@ -1,283 +1,196 @@
-(function () {
-  "use strict";
+"use strict";
 
-  // Non-binding valuation tab. The server picks comparable deals and weights;
-  // toggling a deal here recomputes the estimate locally with the same math.
-  var state = { data: null, included: {}, addressOptions: null, addressKey: "", addressTimer: null, autoNote: "" };
+// The server applies selections to the whole comparison set, including rows outside the preview.
+window.initValuation = function ({postJson, dealUrl, escapeHtml, formatDealDate, formatNumber, setNotice}) {
+  const field = name => document.getElementById("valuation-" + name);
+  const value = name => field(name).value.trim();
+  const amount = n => formatNumber(n) + " ₪";
+  const submit = document.getElementById("run-valuation");
+  const choices = field("address-options");
+  const result = field("result");
+  const table = field("table");
+  const panel = document.getElementById("panel-valuation");
+  let timer, lookup, calculation, profiles = [];
 
-  function byId(id) { return document.getElementById(id); }
-
-  function escapeHtml(value) {
-    return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  function render(data, refreshTable) {
+    const {estimate: e, subject, comparables, comparables_total: total} = data;
+    const partial = field("include-partial").checked;
+    const corrected = field("include-corrected").checked;
+    const scope = partial ? " דיווחי מכירה · מכירות חלקיות בחישוב " + data.partial_count : " מכירות מלאות";
+    const tiers = data.tiers.map(t => t.label + " " + t.count).join(" · ");
+    field("summary").innerHTML =
+      '<div><span>אומדן לפי ' + e.count + scope + '</span><strong><bdi dir="ltr">' + amount(e.value) +
+      '</bdi></strong>' + amount(e.price_per_m2) + ' למ״ר</div>' +
+      '<div><b>' + escapeHtml(subject.building) + ' · ' + subject.area + ' מ״ר</b>' +
+      '<p>נתוני היישוב עד ' + formatDealDate(data.data_through) + '</p><p>' + escapeHtml(tiers) + '</p></div>';
+    const box=field("comparison"), a=data.asking;
+    box.hidden=!a;
+    if(a) {
+      const diff=a.price-e.value;
+      const labels=["יותר מ־20% מתחת","5%–20% מתחת","סביב המחיר (±5%)","5%–20% מעל","לפחות 20% מעל"];
+      const peak=Math.max(...a.distribution);
+      box.innerHTML="<h3>מחיר מבוקש · "+amount(a.price)+"</h3><strong>"+
+        (diff?amount(Math.abs(diff))+" "+(diff>0?"מעל האומדן":"מתחת לאומדן")+" ("+Math.abs(100*diff/e.value).toFixed(1)+"%)":"זהה לאומדן")+
+        "</strong><p>"+amount(a.sqm)+" למ״ר לעומת חציון של "+amount(a.median)+" למ״ר. אחוזון "+a.percentile+
+        " · ב־"+a.percentile+"% מהעסקאות שנכללו המחיר למ״ר היה נמוך מהמבוקש או שווה לו.</p>"+
+        '<div class="asking-bars">'+a.distribution.map((n,i)=>'<div><span>'+labels[i]+'</span><i style="width:'+100*n/peak+'%"></i><b>'+n+'</b></div>').join("")+"</div>"+
+        a.nearby.map(g=>"<p>"+(g.tier?"באותו רחוב, בבניינים אחרים":"באותו בניין")+" · "+g.count+" עסקאות · חציון "+amount(g.median)+" למ״ר"+(g.count<5?" · △ מדגם קטן":"")+"</p>").join("")+
+        '<p class="budget-note">ההתפלגות לפי מחיר למ״ר ביחס למבוקש. לכל עסקה משקל שווה בתרשים ובאחוזון. האומדן משוקלל. '+
+        (data.warnings.length?"ללא התאמת זמן.":"המחירים מותאמים בזמן.")+(e.count<10?" △ מדגם קטן.":"")+"</p>";
+    }
+    const preview = total > comparables.length ? 'מוצגות ' + comparables.length + ' העסקאות בעלות המשקל הגבוה מתוך ' + total + ' מועמדות. ' : "";
+    const shareNote = data.partial_count ? "כל דיווח חלקי נספר בנפרד. כמה דיווחים עשויים להתייחס לאותה דירה באותו יום. " : "";
+    field("notes").textContent = preview + shareNote + (corrected ? "מחירים מתוקנים באומדן " + data.corrected_count + ". " : "") + data.warnings.join(" ");
+    field("range").textContent = 'המחצית האמצעית של המחירים המשוקללים, בהתאמה לשטח הדירה, היא בין ' +
+      amount(e.low) + ' ל־' + amount(e.high) + '. הטווח מתאר את העסקאות שנבחרו. מחיר המכירה בפועל עשוי לחרוג ממנו.';
+    if (refreshTable) {
+      table.querySelectorAll("[data-share-column]").forEach(th => { th.hidden = !partial && !corrected; });
+      const headings=[...table.querySelectorAll("th:not([hidden])")].map(th=>th.textContent);
+      table.querySelector("tbody").innerHTML = comparables.map(row => {
+        const date = formatDealDate(row.date);
+        const link = escapeHtml(dealUrl(subject.city, row.id, corrected));
+        const location = escapeHtml(row.address || row.gush || "—");
+        const checked = row.included ? " checked" : "";
+        const prices = partial || corrected ? [amount(row.price_ils), (row.sale_portion*100).toLocaleString("he-IL",{maximumFractionDigits:6})+"%", amount(row.price)] : [amount(row.price)];
+        if (row.price_corrected) prices[2] += " · ◆ מחיר מתוקן · " + row.price_review_note;
+        const cells = [...prices, row.area, row.rooms, row.floor ?? row.floor_text, row.build_year, row.tier_label,
+          amount(row.adjusted_per_m2), row.weight].map((n,i) => '<td data-label="'+escapeHtml(headings[i+3])+'">' + escapeHtml(n ?? "—") +
+            (i===prices.length+2 ? window.NadlanLocation.badge(row,"floor") : "") + "</td>").join("");
+        return '<tr><td class="valuation-check"><label><input type="checkbox" data-valuation-id="' + escapeHtml(row.id) + '"' + checked +
+          ' aria-label="לכלול את המכירה מ־' + date + ' ב' + location + '"><span>בחישוב</span></label></td><td class="valuation-place"><a href="' + link + '">' +
+          location + '</a>' + window.NadlanLocation.badge(row,"address") + (row.outlier ? ' <span class="valuation-flag">חריגה</span>' : '') +
+          '</td><td data-label="תאריך">' + date + '</td>' + cells + '</tr>';
+      }).join("");
+    }
+    result.hidden = false;
+    window.marketMaps?.transactions("valuation",comparables,{postJson,subject,
+      toggle:id=>{
+        const box=[...table.querySelectorAll("[data-valuation-id]")].find(el=>el.dataset.valuationId===id);
+        if(box && !box.disabled) box.click();
+      }
     });
   }
 
-  function shekels(value) {
-    if (value == null || !isFinite(value)) return "—";
-    if (Math.abs(value) >= 1000000) return (value / 1000000).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " מיליון ₪";
-    return Math.round(value).toLocaleString("he-IL") + " ₪";
+  function busy(active) {
+    submit.disabled = active;
+    panel.querySelectorAll("[data-address-option], [data-valuation-id], #valuation-options :is(select, input)")
+      .forEach(el => { el.disabled = active; });
   }
 
-  function plain(value) { return value == null ? "—" : String(value).replace(/\.0$/, ""); }
+  async function run(changed) {
+    if (submit.disabled) return;
+    const citySearch = panel.querySelector(".city-search-input");
+    if (citySearch && !citySearch.reportValidity()) return;
+    if (!value("city") || !value("address")) return setNotice("valuation-state", "בחרו יישוב והזינו רחוב ומספר בית.", "warning");
+    if (!value("area")) return setNotice("valuation-state", "בחרו דירה מהאפשרויות או הזינו שטח במ״ר.", "warning");
+    if (![...panel.querySelectorAll('input[type="number"]')].every(input => input.reportValidity())) return;
 
-  function roundPrice(value) { return Math.round(value / 10000) * 10000; }
-
-  function setState(message, kind) {
-    byId("valuation-state").innerHTML = message ? '<div class="notice ' + (kind || "") + '">' + escapeHtml(message) + "</div>" : "";
-  }
-
-  function numberValue(id) {
-    var raw = byId(id).value.trim();
-    return raw === "" ? null : Number(raw);
-  }
-
-  function weightedQuantile(values, weights, q) {
-    var order = values.map(function (_, i) { return i; }).sort(function (a, b) { return values[a] - values[b]; });
-    var total = 0;
-    var cumulative = order.map(function (i) { total += weights[i]; return total - weights[i] / 2; });
-    var target = q * total;
-    var sorted = order.map(function (i) { return values[i]; });
-    if (target <= cumulative[0]) return sorted[0];
-    for (var k = 1; k < sorted.length; k += 1) {
-      if (target <= cumulative[k]) {
-        var span = cumulative[k] - cumulative[k - 1];
-        return sorted[k - 1] + (span ? (target - cumulative[k - 1]) / span : 0) * (sorted[k] - sorted[k - 1]);
-      }
-    }
-    return sorted[sorted.length - 1];
-  }
-
-  function currentEstimate() {
-    var area = state.data.subject.area;
-    var rows = state.data.comparables.filter(function (row) { return state.included[row.id]; });
-    if (rows.length < 3) return null;
-    var values = rows.map(function (row) { return row.adjusted_per_m2; });
-    var weights = rows.map(function (row) { return row.weight; });
-    var mid = weightedQuantile(values, weights, 0.5);
-    return {
-      price_per_m2: Math.round(mid),
-      value: roundPrice(mid * area),
-      low: roundPrice(weightedQuantile(values, weights, 0.25) * area),
-      high: roundPrice(weightedQuantile(values, weights, 0.75) * area),
-      count: rows.length
-    };
-  }
-
-  function card(label, value, note, extraClass) {
-    return '<div class="valuation-card ' + (extraClass || "") + '"><span>' + escapeHtml(label) + "</span><strong>" + escapeHtml(value) + "</strong>" +
-      (note ? "<small>" + escapeHtml(note) + "</small>" : "") + "</div>";
-  }
-
-  function renderSummary() {
-    var data = state.data;
-    var changed = data.comparables.some(function (row) { return state.included[row.id] === row.outlier; });
-    var estimate = changed ? currentEstimate() : data.estimate;
-    if (!estimate) {
-      byId("valuation-summary").innerHTML = '<div class="notice warning">יש לסמן לפחות 3 עסקאות כדי לחשב הערכה.</div>';
-      return;
-    }
-    var confidence = data.confidence;
-    byId("valuation-summary").innerHTML =
-      card("שווי משוער", shekels(estimate.value), "לפי " + estimate.count + " עסקאות" + (changed ? " שבחרת" : ""), "is-main") +
-      card("טווח סביר", shekels(estimate.low) + " – " + shekels(estimate.high), "מחצית העסקאות הדומות בטווח הזה") +
-      card("מחיר משוער למ״ר", shekels(estimate.price_per_m2), "אחרי התאמה למגמת המחירים") +
-      card("אמינות ההערכה", confidence.label, changed ? "לפי הבחירה המקורית" : confidenceNote(confidence), "valuation-confidence-" + confidence.level);
-  }
-
-  function confidenceNote(confidence) {
-    return confidence.near_deals + " עסקאות קרובות · פיזור " + Math.round(confidence.spread * 100) + "%";
-  }
-
-  function renderNotes() {
-    var data = state.data;
-    var subject = data.subject;
-    var place = subject.matched === "building" ? "הנכס אותר: " + (subject.building || subject.street)
-      : subject.matched === "street" ? "הרחוב אותר: " + subject.street : "הכתובת לא אותרה";
-    var trend = data.city_trend;
-    var trendText = "מגמת המחיר למ״ר ביישוב ב־" + trend.years + " השנים האחרונות: " + (trend.change >= 0 ? "+" : "") + Math.round(trend.change * 1000) / 10 + "%.";
-    var tiers = data.tiers.map(function (t) { return t.label + " (" + t.count + ")"; }).join(" · ");
-    var html = "<p>" + escapeHtml(place) + ". הנתונים מעודכנים עד " + escapeHtml(formatDate(data.data_through)) + ".</p>" +
-      "<p>מקור העסקאות: " + escapeHtml(tiers) + (data.comparables_total > data.comparables.length ? ". בטבלה " + data.comparables.length + " העסקאות בעלות המשקל הגבוה מתוך " + data.comparables_total : "") + ".</p>" +
-      "<p>" + escapeHtml(trendText) + "</p>";
-    if (state.autoNote) html += "<p>" + escapeHtml(state.autoNote) + "</p>";
-    (data.warnings || []).forEach(function (warning) { html += '<p class="notice warning">' + escapeHtml(warning) + "</p>"; });
-    byId("valuation-notes").innerHTML = html;
-  }
-
-  function formatDate(value) {
-    var parts = String(value || "").split("-");
-    return parts.length === 3 ? parts[2] + "." + parts[1] + "." + parts[0] : value;
-  }
-
-  function renderTable() {
-    var maxWeight = Math.max.apply(null, state.data.comparables.map(function (row) { return row.weight; }));
-    var rows = state.data.comparables.map(function (row) {
-      var included = state.included[row.id];
-      var weight = Math.max(1, Math.round(row.weight / maxWeight * 5));
-      return '<tr class="' + (included ? "" : "is-excluded") + '">' +
-        '<td><input type="checkbox" data-valuation-id="' + escapeHtml(row.id) + '"' + (included ? " checked" : "") + ' aria-label="לכלול את העסקה מ־' + escapeHtml(formatDate(row.date)) + '"></td>' +
-        "<td>" + escapeHtml(formatDate(row.date)) + "</td>" +
-        "<td>" + escapeHtml(row.address || row.gush || "—") + (row.outlier ? ' <span class="valuation-flag">חריגה</span>' : "") + "</td>" +
-        "<td>" + escapeHtml(row.tier_label) + "</td>" +
-        "<td>" + plain(row.area) + "</td><td>" + plain(row.rooms) + "</td><td>" + plain(row.floor) + "</td><td>" + plain(row.build_year) + "</td>" +
-        "<td>" + shekels(row.price) + "</td><td>" + shekels(row.price_per_m2) + "</td><td>" + shekels(row.adjusted_per_m2) + "</td>" +
-        '<td title="משקל יחסי בהערכה">' + "●".repeat(weight) + "</td></tr>";
-    }).join("");
-    byId("valuation-table").innerHTML = "<table><thead><tr><th>בחישוב</th><th>תאריך</th><th>כתובת</th><th>קרבה</th><th>מ״ר</th><th>חדרים</th><th>קומה</th><th>שנת בנייה</th>" +
-      "<th>מחיר</th><th>למ״ר</th><th>למ״ר מעודכן</th><th>משקל</th></tr></thead><tbody>" + rows + "</tbody></table>";
-  }
-
-  function roomsText(rooms) { return rooms ? plain(rooms) + " חדרים" : "חדרים לא ידועים"; }
-
-  function floorText(option) {
-    if (option.floor_min == null) return "";
-    return option.floor_min === option.floor_max ? "קומה " + plain(option.floor_min) : "קומות " + plain(option.floor_min) + "–" + plain(option.floor_max);
-  }
-
-  function addressKey() { return byId("valuation-city").value + "|" + byId("valuation-address").value.trim(); }
-
-  async function loadAddressOptions() {
-    var key = addressKey();
-    var address = byId("valuation-address").value.trim();
-    if (!byId("valuation-city").value || !/\d/.test(address)) {
-      state.addressOptions = null; state.addressKey = ""; byId("valuation-address-options").innerHTML = "";
-      return null;
-    }
-    if (key === state.addressKey && state.addressOptions) return state.addressOptions;
-    try {
-      var response = await fetch("api/valuation/address-options", {
-        method: "POST",
-        headers: { "Accept": "application/json", "Content-Type": "application/json" },
-        body: JSON.stringify({ city: byId("valuation-city").value, address: address })
-      });
-      var body = await response.json();
-      if (key !== addressKey()) return null;
-      state.addressOptions = body.data || { options: [] };
-      state.addressKey = key;
-      renderAddressOptions();
-      return state.addressOptions;
-    } catch (error) {
-      return null;
-    }
-  }
-
-  function renderAddressOptions() {
-    var data = state.addressOptions;
-    var target = byId("valuation-address-options");
-    if (!data) { target.innerHTML = ""; return; }
-    if (!data.options.length) {
-      target.innerHTML = "<p>לא נמצאו עסקאות בכתובת הזו. יש להזין את שטח הדירה.</p>";
-      return;
-    }
-    var area = numberValue("valuation-area");
-    var rooms = numberValue("valuation-rooms");
-    target.innerHTML = "<p>דירות שנמכרו ב" + escapeHtml(data.building) + ". אפשר לבחור את הדירה הדומה לשלך:</p>" +
-      '<div class="valuation-address-choices">' + data.options.map(function (option, index) {
-        var pressed = area === option.area && (rooms == null || rooms === option.rooms);
-        var details = [floorText(option), option.deals === 1 ? "עסקה אחת" : option.deals + " עסקאות", "אחרונה ב־" + option.last_date.slice(0, 4)].filter(Boolean).join(" · ");
-        return '<button type="button" data-address-option="' + index + '" aria-pressed="' + pressed + '">' +
-          escapeHtml(roomsText(option.rooms) + " · " + plain(option.area) + " מ״ר") + "<small>" + escapeHtml(details) + "</small></button>";
-      }).join("") + "</div>";
-  }
-
-  function applyOption(option) {
-    byId("valuation-area").value = option.area;
-    byId("valuation-rooms").value = option.rooms == null ? "" : option.rooms;
-    byId("valuation-kind").value = option.kind || "apartment";
-    renderAddressOptions();
-  }
-
-  function render() {
-    byId("valuation-result").hidden = false;
-    renderSummary();
-    renderNotes();
-    renderTable();
-  }
-
-  async function run() {
-    state.autoNote = "";
-    if (!numberValue("valuation-area")) {
-      var found = await loadAddressOptions();
-      if (found && found.options.length) {
-        applyOption(found.options[0]);
-        state.autoNote = "השטח והחדרים נלקחו מהדירה השכיחה בכתובת. אפשר לבחור דירה אחרת מהרשימה.";
-      }
-    }
-    var payload = {
-      city: byId("valuation-city").value,
-      address: byId("valuation-address").value.trim(),
-      area: numberValue("valuation-area"),
-      rooms: numberValue("valuation-rooms"),
-      floor: numberValue("valuation-floor"),
-      build_year: numberValue("valuation-build-year"),
-      kind: byId("valuation-kind").value,
+    const toggles = changed ? [...table.querySelectorAll("input")].filter(box => box.checked !== box.defaultChecked) : [];
+    const payload = {
+      city: value("city"), address: value("address"), kind: value("kind"), area: value("area"),
+      asking_price: value("asking"), rooms: value("rooms"), floor: value("floor"), build_year: value("build-year"),
+      toggle_ids: toggles.map(box => box.dataset.valuationId),
       options: {
-        years: Number(byId("valuation-years").value),
-        size: byId("valuation-size").value,
-        scope: byId("valuation-scope").value,
-        recency: byId("valuation-recency").value,
-        exclude_new: byId("valuation-exclude-new").checked,
-        exclude_ground: byId("valuation-exclude-ground").checked
+        include_partial: field("include-partial").checked,
+        include_corrected: field("include-corrected").checked,
+        years: value("years"), size: value("size"), scope: value("scope"), recency: value("recency"),
+        exclude_new: field("exclude-new").checked, exclude_ground: field("exclude-ground").checked
       }
     };
-    if (!payload.city) { setState("יש לבחור יישוב.", "warning"); return; }
-    if (!payload.area) { setState("יש להזין את שטח הדירה במ״ר, או כתובת עם מספר בית שיש בה עסקאות.", "warning"); byId("valuation-area").focus(); return; }
-    var button = byId("run-valuation");
-    button.disabled = true;
-    setState("מחשב הערכה…", "loading");
+    const controller = calculation = new AbortController();
+    busy(true);
+    setNotice("valuation-state", changed ? "מעדכן את האומדן…" : "מחפש מכירות דומות…", "loading");
     try {
-      var response = await fetch("api/valuation", {
-        method: "POST",
-        headers: { "Accept": "application/json", "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      var body = await response.json().catch(function () { return null; });
-      if (!response.ok || !body || !body.data) {
-        throw new Error(body && body.warnings && body.warnings.length ? body.warnings.join(" ") : "החישוב נכשל.");
+      const response = await postJson("api/valuation", payload, controller);
+      if (controller.signal.aborted) return;
+      setNotice("valuation-state", "");
+      render(response.data, !changed);
+      const summary = field("summary");
+      if (!changed && !panel.hidden && summary.getBoundingClientRect().bottom > window.innerHeight) {
+        summary.scrollIntoView({block: "nearest"});
       }
-      state.data = body.data;
-      state.included = {};
-      state.data.comparables.forEach(function (row) { state.included[row.id] = !row.outlier; });
-      setState("");
-      render();
     } catch (error) {
-      byId("valuation-result").hidden = true;
-      setState(error.message, "warning");
+      if (controller.signal.aborted) return;
+      if (changed) changed.checked = !changed.checked;
+      else result.hidden = true;
+      setNotice("valuation-state", error.message, "warning");
     } finally {
-      button.disabled = false;
+      if (controller === calculation) busy(false);
     }
   }
 
-  function init() {
-    if (!byId("panel-valuation")) return;
-    byId("run-valuation").addEventListener("click", run);
-    ["valuation-address", "valuation-area", "valuation-rooms", "valuation-floor", "valuation-build-year"].forEach(function (id) {
-      byId(id).addEventListener("keydown", function (event) { if (event.key === "Enter") run(); });
-    });
-    byId("valuation-options").addEventListener("change", function () { if (state.data) run(); });
-    var scheduleOptions = function () {
-      clearTimeout(state.addressTimer);
-      state.addressTimer = setTimeout(loadAddressOptions, 600);
-    };
-    byId("valuation-address").addEventListener("input", scheduleOptions);
-    byId("valuation-city").addEventListener("change", scheduleOptions);
-    ["valuation-area", "valuation-rooms"].forEach(function (id) { byId(id).addEventListener("input", renderAddressOptions); });
-    byId("valuation-address-options").addEventListener("click", function (event) {
-      var button = event.target.closest("[data-address-option]");
-      if (!button || !state.addressOptions) return;
-      applyOption(state.addressOptions.options[Number(button.getAttribute("data-address-option"))]);
-      run();
-    });
-    byId("valuation-table").addEventListener("change", function (event) {
-      var id = event.target.getAttribute("data-valuation-id");
-      if (!id || !state.data) return;
-      state.included[id] = event.target.checked;
-      event.target.closest("tr").classList.toggle("is-excluded", !event.target.checked);
-      renderSummary();
-    });
+  async function findProfiles() {
+    const controller = lookup = new AbortController();
+    choices.textContent = "מחפש דירות בכתובת…";
+    try {
+      const request = { city: value("city"), address: value("address") };
+      const {data} = await postJson("api/valuation/address-options", request, controller);
+      if (controller.signal.aborted) return;
+      profiles = data.options;
+      if (!data.building) {
+        choices.textContent = "לא זוהתה כתובת אחת. בדקו את שם הרחוב ומספר הבית.";
+        return;
+      }
+      choices.innerHTML = "<p>" + escapeHtml(data.building) + (data.has_estimates ? " · חלק מהכתובות משוערות" : "") + (profiles.length ? " · בחרו דירה דומה או הזינו שטח" : " · הזינו שטח במ״ר") +
+        '</p><div class="valuation-address-choices">' + profiles.map((o, i) => {
+          const type = field("kind").querySelector('[value="' + o.kind + '"]').textContent;
+          const rooms = o.rooms ? " · " + o.rooms + " חדרים" : "";
+          return '<button type="button" data-address-option="' + i + '" aria-pressed="false">' +
+            type + " · " + o.area + " מ״ר" + rooms + '</button>';
+        }).join("") + "</div>";
+      if (submit.disabled) busy(true);
+    } catch (error) {
+      if (!controller.signal.aborted) choices.textContent = error.message;
+    }
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-  else init();
-})();
+  function resetAddress() {
+    clearTimeout(timer);
+    lookup?.abort();
+    profiles = [];
+    choices.replaceChildren();
+    if (value("city") && /\d/.test(value("address"))) timer = setTimeout(findProfiles, 350);
+  }
+
+  function invalidate(event) {
+    if (table.contains(event.target) || field("options").contains(event.target)) return;
+    calculation?.abort();
+    busy(false);
+    result.hidden = true;
+    setNotice("valuation-state", "");
+    const selected = choices.querySelector('[aria-pressed="true"]');
+    if (event.target === field("address") || event.target === field("city")) {
+      document.getElementById("budget-return").hidden=true;
+      if (selected) {
+        field("area").value = field("rooms").value = "";
+        field("kind").value = "apartment";
+      }
+      resetAddress();
+    } else if (selected && ["valuation-area", "valuation-rooms", "valuation-kind"].includes(event.target.id)) {
+      selected.setAttribute("aria-pressed", "false");
+    }
+  }
+
+  panel.addEventListener("input", event => { if (event.target.tagName !== "SELECT") invalidate(event); });
+  panel.addEventListener("change", event => { if (event.target.tagName === "SELECT") invalidate(event); });
+  panel.addEventListener("keydown", event => {
+    if (event.key === "Enter" && event.target.matches(".valuation-form input[id]")) {
+      event.preventDefault();
+      run();
+    }
+  });
+  choices.addEventListener("click", event => {
+    const button = event.target.closest("[data-address-option]");
+    if (!button) return;
+    const option = profiles[button.dataset.addressOption];
+    field("area").value = option.area;
+    field("rooms").value = option.rooms ?? "";
+    field("kind").value = option.kind;
+    choices.querySelectorAll("button").forEach(el => el.setAttribute("aria-pressed", String(el === button)));
+    result.hidden = true;
+    run();
+  });
+  submit.addEventListener("click", () => run());
+  field("options").addEventListener("change", () => { if (!result.hidden) run(); });
+  table.addEventListener("change", event => run(event.target));
+};

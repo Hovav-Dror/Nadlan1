@@ -2,24 +2,33 @@ from __future__ import annotations
 
 import logging
 import time
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from flask import Flask, Response, current_app, jsonify, request, send_from_directory
+from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .config import Config
-from .services.calculations import CalculationServiceError
+from .services import budget, budget_points, history_points
+from .services.address_lookup import lookup_address
 from .services.analysis_deals import AnalysisDealsError, build_analysis_deals_response
+from .services.calculations import CalculationServiceError
 from .services.city_comparison import (
     CityComparisonError,
     build_city_comparison_raw_response,
     build_city_comparison_summary_response,
 )
-from .services.compare_areas import CompareAreasError, build_compare_raw_response, build_compare_summary_response
+from .services.compare_areas import (
+    CompareAreasError,
+    build_compare_raw_response,
+    build_compare_summary_response,
+)
 from .services.data_store import DataStore, DataStoreError
+from .services.deal_history import deal_history
 from .services.downloads import (
     DownloadError,
     build_analysis_download,
@@ -30,12 +39,23 @@ from .services.downloads import (
     build_gush_performance_raw_download,
     build_gush_performance_summary_download,
 )
-from .services.filter_metadata import FilterMetadataError, build_filter_options, gush_detail, gush_search_results, street_search_results
-from .services.gush_performance import GushPerformanceError, build_gush_performance_summary_response
+from .services.filter_metadata import (
+    FilterMetadataError,
+    build_filter_options,
+    gush_detail,
+    gush_search_results,
+    street_search_results,
+)
 from .services.gush_map import GushMapError, build_gush_map_response
-from .services.address_lookup import lookup_address
-from .services.deal_history import deal_history
-from .services.valuation import ValuationError, build_address_options, build_valuation_response
+from .services.gush_performance import (
+    GushPerformanceError,
+    build_gush_performance_summary_response,
+)
+from .services.valuation import (
+    ValuationError,
+    build_address_options,
+    build_valuation_response,
+)
 
 
 def create_app(config_object: Optional[type] = None) -> Flask:
@@ -44,22 +64,26 @@ def create_app(config_object: Optional[type] = None) -> Flask:
 
     # Keep URL generation compatible with reverse proxies that mount under a
     # subpath and send X-Forwarded-Prefix.
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)  # type: ignore[method-assign]
 
-    app.json.ensure_ascii = False
-    app.config["JSON_AS_ASCII"] = False
+    if isinstance(app.json, DefaultJSONProvider):
+        app.json.ensure_ascii = False
 
+    # The optional legacy lookup must share the worker's total memory budget.
+    budget_bytes = max(0, app.config.get("CITY_CACHE_MAX_MIB", 80)) * 1024**2
+    legacy_bytes = budget_bytes // 4 if app.config.get("LEGACY_DATA_DIR") else 0
     data_store = DataStore(
         app.config["DATA_DIR"],
         metadata_cache_ttl_seconds=app.config["METADATA_CACHE_TTL_SECONDS"],
         city_cache_ttl_seconds=app.config["CITY_CACHE_TTL_SECONDS"],
         city_cache_max_items=app.config["CITY_CACHE_MAX_ITEMS"],
-        response_cache_dir=app.config["CACHE_DIR"],
-        response_cache_ttl_seconds=app.config["RESPONSE_CACHE_TTL_SECONDS"],
+        city_cache_max_bytes=budget_bytes - legacy_bytes,
     )
     app.extensions["nadlan2_data_store"] = data_store
     if app.config.get("LEGACY_DATA_DIR"):
-        app.extensions["legacy_address_store"] = DataStore(app.config["LEGACY_DATA_DIR"], city_cache_max_items=2)
+        app.extensions["legacy_address_store"] = DataStore(
+            app.config["LEGACY_DATA_DIR"], city_cache_max_items=2, city_cache_max_bytes=legacy_bytes,
+            city_cache_ttl_seconds=app.config["CITY_CACHE_TTL_SECONDS"])
 
     register_routes(app)
     register_error_handlers(app)
@@ -82,6 +106,12 @@ def _release_memory_after_requests(app: Flask) -> None:
     except (OSError, AttributeError):
         return
 
+    # Expiry can also happen without an HTTP request. Release only unused
+    # allocator pages, without clearing live data or interrupting requests.
+    for name in ("nadlan2_data_store", "legacy_address_store"):
+        if name in app.extensions:
+            app.extensions[name].city_cache.on_idle_expire = lambda: trim(0)
+
     @app.teardown_request
     def _trim(_exc):
         trim(0)
@@ -95,7 +125,8 @@ def register_routes(app: Flask) -> None:
         started = time.perf_counter()
         try:
             data = deal_history(_data_store(), app.extensions.get("legacy_address_store"),
-                                request.args.get("city"), request.args.get("record"))
+                                request.args.get("city"), request.args.get("record"),
+                                include_corrected=request.args.get("include_corrected") == "1")
         except (DataStoreError, CalculationServiceError) as exc:
             return _error_response(exc.public_message, started, status_code=400)
         return jsonify(_api_response(data=data, meta={"status": "ok"}, warnings=[], started=started))
@@ -112,6 +143,66 @@ def register_routes(app: Flask) -> None:
         except (DataStoreError, CalculationServiceError) as exc:
             return _error_response(exc.public_message, started, status_code=400)
         return jsonify(_api_response(data=data, meta={"status":"ok"}, warnings=data["warnings"], started=started))
+
+    @app.get("/api/budget")
+    def budget_catalog():
+        return jsonify(data=budget.catalog(_data_store()))
+
+    @app.get("/api/budget/areas")
+    @app.get("/api/budget/labels")
+    def budget_areas():
+        # Already compressed offline. Stream the file without decoding the polygons.
+        asset = budget_points.LABELS if request.path.endswith('/labels') else budget.AREAS
+        response = send_from_directory(asset.parent, asset.name,
+                                       mimetype="application/json")
+        response.headers["Content-Encoding"] = "gzip"
+        return response
+
+    @app.post("/api/budget/addresses")
+    def budget_addresses():
+        return jsonify(data=budget_points.addresses(budget.catalog(_data_store()), request.get_json(silent=True)))
+
+    @app.post("/api/history-points")
+    def map_historical_sample():
+        body = request.get_json(silent=True)
+        return jsonify(data=history_points.resolve(body.get("keys") if isinstance(body, dict) else None))
+
+    @app.post("/api/budget")
+    def budget_search():
+        data = budget.search(_data_store(), request.get_json(silent=True))
+        if 'others' not in data or sum(len(row.get('facts', '')) for group in ('rows', 'others')
+                                       for row in data[group]) < 65536:
+            return jsonify(data=data)
+        # Avoid creating several national-size JSON strings during serialization.
+        # All filtering is complete before responding. Encode one locality at a time.
+        def chunks():
+            def encode(value):
+                return app.json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+
+            yield b'{"data":{'
+            for key in ('rows', 'others'):
+                yield encode(key) + b':['
+                for i, row in enumerate(data.pop(key)):
+                    if i:
+                        yield b','
+                    yield encode(row)
+                yield b'],'
+            yield encode(data)[1:] + b'}'
+
+        def compressed():
+            encoder = zlib.compressobj(2, wbits=31)
+            for part in chunks():
+                block = encoder.compress(part)
+                if block:
+                    yield block
+            yield encoder.flush()
+
+        gzip = request.accept_encodings['gzip'] > 0
+        response = Response(compressed() if gzip else chunks(), mimetype='application/json')
+        response.vary.add("Accept-Encoding")
+        if gzip:
+            response.headers['Content-Encoding'] = 'gzip'
+        return response
 
     @app.post("/api/valuation")
     def valuation():
@@ -190,12 +281,15 @@ def register_routes(app: Flask) -> None:
     def city_streets(city: str):
         started = time.perf_counter()
         try:
-            streets = _data_store().streets_for_city(city)
+            store = _data_store()
+            streets = store.streets_for_city(city)
+            aliases = store.street_aliases(city)
         except DataStoreError as exc:
             current_app.logger.warning("Street metadata load failed: %s", exc, exc_info=True)
             return _error_response(exc.public_message, started, status_code=404)
 
-        return jsonify(_api_response(data={"city": city, "streets": streets}, meta={"status": "ok"}, warnings=[], started=started))
+        return jsonify(_api_response(data={"city": city, "streets": streets, "street_aliases": aliases},
+                                     meta={"status": "ok"}, warnings=[], started=started))
 
     @app.get("/api/cities/<city>/gushes")
     def city_gushes(city: str):
@@ -490,9 +584,21 @@ def register_routes(app: Flask) -> None:
     def download_gush_performance_summary():
         return _csv_download(build_gush_performance_summary_download, "Gush performance summary download")
 
-    @app.get("/")
-    def frontend_index():
+    @app.get("/classic")
+    def frontend_classic():
         return send_from_directory(frontend_dir, "index.html")
+
+    @app.get("/")
+    @app.get("/street")
+    def frontend_index():
+        # Keep /street for saved preview links, including query strings and fragments.
+        page = (frontend_dir / "index.html").read_text(encoding="utf-8")
+        entrance = (frontend_dir / "street.html").read_text(encoding="utf-8")
+        page = page.replace("</head>", (
+            '<link rel="stylesheet" href="assets/street.css?v=20261225-main1">\n'
+            '<script src="assets/street.js?v=20261225-main1" defer></script>\n</head>'
+        ), 1)
+        return page.replace("<body>", '<body class="street">' + entrance, 1)
 
     @app.get("/assets/<path:filename>")
     def frontend_assets(filename: str):
@@ -550,10 +656,10 @@ def _api_response(
     payload = request.get_json(silent=True) if request.is_json else None
     if (data is not None and isinstance(payload, dict)
             and hasattr(_data_store(), "load_manifest")
-            and _data_store().load_manifest().get("source", {}).get("pilot")):
+            and _data_store().load_manifest().get("default_filters", {}).get("sale_portion") == "full"):
         filters = payload.get("filters")
         if isinstance(filters, dict) and filters.get("sale_portion", "full") != "full":
-            warnings.append("מחירי המקור מתייחסים לחלק שנמכר; לא בוצע נרמול למחיר נכס שלם.")
+            warnings.append("במכירה חלקית מחלקים את סכום העסקה בחלק שנמכר, למעט במחירים שתוקנו לפי השוואות מקומיות. דיווחים ללא חלק תקין אינם נכללים בחישובי המחיר.")
     return {
         "data": data,
         "meta": meta,

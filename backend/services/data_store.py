@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import json
-import hashlib
 from pathlib import Path
+from threading import Lock
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import pandas as pd
 
-from .cache import JsonFileCache, TTLCache
-
+from .cache import TTLCache
+from .street_spellings import STREET_ALIASES, canonicalize_lookup, canonicalize_streets, street_selection
 
 NUMERIC_VARIABLES = [
     "price_millions",
@@ -74,29 +74,27 @@ class DataStore:
         data_dir: Path,
         *,
         metadata_cache_ttl_seconds: int = 3600,
-        city_cache_ttl_seconds: int = 900,
-        city_cache_max_items: int = 4,
-        response_cache_dir: Optional[Path] = None,
-        response_cache_ttl_seconds: int = 1800,
+        city_cache_ttl_seconds: int = 300,
+        city_cache_max_items: int = 3,
+        city_cache_max_bytes: int = 80 * 1024**2,
     ):
         self.data_dir = Path(data_dir)
         self.metadata_cache = TTLCache(ttl_seconds=metadata_cache_ttl_seconds, max_items=32)
-        self.city_cache = TTLCache(ttl_seconds=city_cache_ttl_seconds, max_items=city_cache_max_items)
-        manifest_path = self.data_dir / "manifest.json"
-        cache_identity = str(self.data_dir.resolve())
-        if manifest_path.exists():
-            cache_identity += manifest_path.read_text()
-        self.response_cache = JsonFileCache(
-            response_cache_dir or (self.data_dir.parent / ".cache"),
-            ttl_seconds=response_cache_ttl_seconds,
-            namespace="nadlan2-" + hashlib.sha256(cache_identity.encode()).hexdigest()[:16],
+        self.city_cache = TTLCache(
+            ttl_seconds=city_cache_ttl_seconds, max_items=city_cache_max_items,
+            max_bytes=max(0, city_cache_max_bytes),
+            size_of=lambda frame: int(frame.memory_usage(index=True, deep=True).sum()),
         )
+        # Serialize cold loads so two Gunicorn threads cannot decode the same
+        # large city twice or create two temporary full frames concurrently.
+        self._city_load_lock = Lock()
 
     def manifest_state(self) -> Dict[str, Any]:
         try:
             manifest = self.load_manifest()
             return {
                 "loaded": True,
+                "location_release": manifest.get("location_release", {}).get("id"),
                 "city_count": len(manifest.get("cities", {})),
                 "total_city_rows": manifest.get("total_city_rows"),
                 "metadata_count": len(manifest.get("metadata", {})),
@@ -132,6 +130,8 @@ class DataStore:
             "tab_availability": tab_availability,
             "map": map_state,
             "data_summary": {
+                "location_release": manifest.get("location_release"),
+                "reviewed_at": manifest.get("mcp_review", {}).get("generated_at"),
                 "city_count": len(manifest.get("cities", {})),
                 "total_city_rows": manifest.get("total_city_rows"),
                 "generated_at": manifest.get("generated_at"),
@@ -171,26 +171,26 @@ class DataStore:
 
         return self.metadata_cache.get_or_set("metadata", load)
 
-    def gush_polygon_state(self) -> Dict[str, Any]:
-        manifest = self.load_manifest()
-        metadata = manifest.get("metadata", {})
+    def _polygon_layer(self) -> tuple[str, Mapping[str, Any]]:
+        metadata = self.load_manifest().get("metadata", {})
         record = metadata.get("gush_polygons") if isinstance(metadata, Mapping) else None
-        file_name = record.get("file") if isinstance(record, Mapping) else "metadata/gush_polygons.geojson"
-        path = self.data_dir / file_name
-        available = path.exists()
+        if not isinstance(record, Mapping):
+            record = {}
+        return record.get("file") or "metadata/gush_polygons.geojson", record
+
+    def gush_polygon_state(self) -> Dict[str, Any]:
+        file_name, record = self._polygon_layer()
+        available = (self.data_dir / file_name).exists()
         return {
             "available": available,
             "file": file_name,
-            "features": record.get("features") if isinstance(record, Mapping) else None,
-            "fetched_at": record.get("fetched_at") if isinstance(record, Mapping) else None,
+            "features": record.get("features"),
+            "fetched_at": record.get("fetched_at"),
         }
 
     def load_gush_polygons(self, gush_ids: Optional[Iterable[Any]] = None) -> Dict[str, Any]:
         """Gush polygons as GeoJSON. A Parquet layer is read only for the requested gushes."""
-        manifest = self.load_manifest()
-        metadata = manifest.get("metadata", {})
-        record = metadata.get("gush_polygons") if isinstance(metadata, Mapping) else None
-        file_name = record.get("file") if isinstance(record, Mapping) else "metadata/gush_polygons.geojson"
+        file_name, record = self._polygon_layer()
         path = self.data_dir / file_name
         if path.suffix == ".parquet":
             return self._read_gush_polygon_parquet(path, record, gush_ids)
@@ -240,7 +240,24 @@ class DataStore:
         def load() -> pd.DataFrame:
             return self._read_city_parquet(city_record)
 
-        return self.city_cache.get_or_set(key, load)
+        with self._city_load_lock:
+            return self.city_cache.get_or_set(key, load)
+
+    def city_columns(self, city: str, columns: Sequence[str], *, cache: bool = False) -> pd.DataFrame:
+        """Return requested columns from a full cache hit or a narrow Parquet read."""
+        record = self._resolve_city(city)
+        fields = tuple(columns)
+
+        def load():
+            return _read_city_frame(self.data_dir / "cities" / record["file"], record["name"], list(fields))
+
+        with self._city_load_lock:
+            full = self.city_cache.peek(("city", record["id"]))
+            if full is not None:
+                return full.loc[:, full.columns.intersection(fields)]
+            if cache:
+                return self.city_cache.get_or_set(("columns", record["id"], fields), load)
+            return load()
 
     def load_cities(self, cities: Sequence[str], exclude_columns: Sequence[str] = ()) -> pd.DataFrame:
         """Selected cities in one frame.
@@ -278,7 +295,7 @@ class DataStore:
             names = pq.read_schema(path).names
         except (OSError, ValueError) as exc:
             raise DataStoreError("City data could not be loaded.") from exc
-        frame = _read_city_frame(path, [c for c in names if c not in excluded])
+        frame = _read_city_frame(path, record["name"], [c for c in names if c not in excluded])
         if "city" in frame.columns:
             frame["city"] = frame["city"].fillna(record["name"])
         return _compact_strings(frame)
@@ -293,6 +310,9 @@ class DataStore:
         city_names = sorted(matches["city"].dropna().unique().tolist())
         by_name = {city["name"]: city for city in self.list_cities()}
         return [by_name[name] for name in city_names if name in by_name]
+
+    def street_aliases(self, city: str) -> Dict[str, str]:
+        return STREET_ALIASES.get(self._resolve_city(city)["name"], {})
 
     def streets_for_city(self, city: str) -> List[str]:
         city_name = self._resolve_city(city)["name"]
@@ -320,9 +340,8 @@ class DataStore:
             return []
 
         lookup = self.load_metadata()["unique_gush_streets"]
-        matches = lookup.loc[
-            (lookup["city"] == city_name) & lookup["street"].astype(str).map(_normalize_text).isin(requested)
-        ]
+        local = lookup.loc[lookup["city"] == city_name]
+        matches = local.loc[street_selection(local, requested)]
         gush_ids = sorted(gush for gush in {_normalize_gush_id(value) for value in matches["Gush"]} if gush is not None)
         known_gushes = {gush["id"]: gush for gush in self.gushes_for_city(city)}
         return [known_gushes.get(gush_id, {"id": gush_id, "label": str(gush_id), "city": city_name}) for gush_id in gush_ids]
@@ -380,9 +399,8 @@ class DataStore:
             lookup = lookup.loc[lookup["city"] == city_name]
 
         working = lookup.dropna(subset=["city", "street", "Gush"]).copy()
-        working["_street_norm"] = working["street"].astype(str).map(_normalize_text)
         from .address_search import address_mask
-        matches = working[address_mask(working["street"], query)]
+        matches = working[address_mask(working["street"], query, cities=working["city"])]
         if matches.empty:
             return []
 
@@ -409,7 +427,6 @@ class DataStore:
         return {
             "metadata": self.metadata_cache.stats(),
             "cities": self.city_cache.stats(),
-            "response_ttl_seconds": self.response_cache.ttl_seconds,
         }
 
     def _read_json(self, path: Path) -> Dict[str, Any]:
@@ -436,17 +453,27 @@ class DataStore:
         file_name = metadata_record.get("file")
         if not isinstance(file_name, str):
             raise DataStoreError("Required metadata is not in the expected format.")
-        return self._read_parquet(self.data_dir / file_name, "Required metadata could not be loaded.")
+        frame = self._read_parquet(self.data_dir / file_name, "Required metadata could not be loaded.")
+        if metadata_key in {"gush_descriptions", "unique_gush_streets"}:
+            canonicalize_lookup(frame)
+            if metadata_key == "unique_gush_streets":
+                frame = frame.drop_duplicates(ignore_index=True)
+        return frame
 
     def _read_city_parquet(self, city_record: Dict[str, Any]) -> pd.DataFrame:
         path = self.data_dir / "cities" / city_record["file"]
-        frame = _read_city_frame(path)
         expected_city = city_record["name"]
+        frame = _read_city_frame(path, expected_city)
         if "city" in frame.columns:
             frame["city"] = frame["city"].fillna(expected_city)
         frame = _compact_strings(frame)
-        frame["_record_id"] = (frame["source_id"].astype(str) if "source_id" in frame.columns
-                               else [f"legacy:{expected_city}:{i}" for i in range(len(frame))])
+        if "source_id" in frame:
+            source = frame["source_id"]
+            frame["_record_id"] = (source.fillna("<NA>") if isinstance(source.dtype, pd.StringDtype)
+                                   else source.astype(str))
+        else:
+            frame["_record_id"] = pd.array(
+                [f"legacy:{expected_city}:{i}" for i in range(len(frame))], dtype="string[pyarrow]")
         return frame
 
     def _read_parquet(self, path: Path, public_message: str) -> pd.DataFrame:
@@ -530,14 +557,37 @@ class DataStore:
         }
 
 
-def _read_city_frame(path: Path, columns: Optional[List[str]] = None) -> pd.DataFrame:
+def _read_city_frame(path: Path, city: str, columns: Optional[List[str]] = None) -> pd.DataFrame:
     """Read text straight into Arrow-backed strings; Python strings would need ~3x the memory."""
     import pyarrow as pa
     import pyarrow.parquet as pq
 
     arrow_strings = {pa.string(): pd.StringDtype("pyarrow"), pa.large_string(): pd.StringDtype("pyarrow")}
     try:
-        return pq.read_table(path, columns=columns).to_pandas(types_mapper=arrow_strings.get, self_destruct=True)
+        # Avoid the dataset scanner's parallel prefetch. Convert a few columns
+        # at a time so the entire decoded Arrow table never coexists with pandas.
+        series = {}
+        with pq.ParquetFile(path, pre_buffer=False) as reader:
+            schema = reader.schema_arrow
+            names = [c for c in schema.names if columns is None or c in columns]
+            for start in range(0, len(names), 4):
+                group = names[start:start + 4]
+                batches = reader.iter_batches(batch_size=8192, columns=group, use_threads=False)
+                # Preserve pandas nullable integers and booleans. In particular,
+                # missing statistical areas must retain their original mask.
+                subset = pa.schema([schema.field(c) for c in group], metadata=schema.metadata)
+                table = pa.Table.from_batches(batches, schema=subset)
+                block = table.to_pandas(types_mapper=arrow_strings.get, self_destruct=True,
+                                        split_blocks=True, use_threads=False)
+                for name in group:
+                    values = block[name]
+                    if name != "city" and name in CATEGORY_COLUMNS and isinstance(values.dtype, pd.StringDtype):
+                        values = values.astype("category")
+                    series[name] = values
+                del block, values
+        frame = pd.DataFrame(series, copy=False)
+        canonicalize_streets(frame, city)
+        return frame
     except FileNotFoundError as exc:
         raise DataStoreError("City data could not be loaded.") from exc
     except (OSError, ValueError, ImportError) as exc:
@@ -548,14 +598,14 @@ def _read_city_frame(path: Path, columns: Optional[List[str]] = None) -> pd.Data
 # of the memory and every filtered copy of them is cheap. Unique keys stay text.
 CATEGORY_COLUMNS = ("city", "street", "FULLADRESS", "apt type", "New_Project", "story", "location_basis",
                     "legacy_match", "stat_area_basis", "settlement_code", "quality_flags", "scraped_at",
-                    "verified_street", "verified_FULLADRESS")
+                    "verified_street", "verified_FULLADRESS", "address_status", "floor_status")
 
 
 def _compact_strings(frame: pd.DataFrame) -> pd.DataFrame:
     """Repetitive text as categories, other pandas strings in Arrow (a third of Python strings' memory)."""
     for column in frame.columns:
         dtype = frame[column].dtype
-        if column in CATEGORY_COLUMNS and (isinstance(dtype, pd.StringDtype) or dtype == object):
+        if column in CATEGORY_COLUMNS and (isinstance(dtype, pd.StringDtype) or pd.api.types.is_object_dtype(dtype)):
             frame[column] = frame[column].astype("category")
         elif isinstance(dtype, pd.StringDtype) and dtype.storage == "python":
             frame[column] = frame[column].astype("string[pyarrow]")

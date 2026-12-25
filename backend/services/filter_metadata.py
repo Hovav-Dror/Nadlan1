@@ -12,8 +12,10 @@ from .calculations import (
     apply_common_filters,
     price_used,
     remove_price_outliers_by_year,
+    with_sale_prices,
 )
 from .data_store import DataStore
+from .street_spellings import STREET_ALIASES
 
 
 class FilterMetadataError(Exception):
@@ -42,8 +44,8 @@ def build_filter_options(data_store: DataStore, payload: Optional[Mapping[str, A
 OPTION_COLUMNS = ("price_millions", "area", "rooms", "floor", "deal year", "build_year",
                   "building age", "build_floors", "apt type", "roof")
 # Per-deal columns neither the location filter nor the options read.
-OPTION_UNUSED_COLUMNS = ("GUSH", "date", "New_Project", "story", "deal_amount", "declared_amount",
-                         "settlement_code", "scraped_at", "source_id", "legacy_match", "quality_flags",
+OPTION_UNUSED_COLUMNS = ("GUSH", "New_Project", "story",
+                         "settlement_code", "scraped_at", "legacy_match", "quality_flags",
                          "location_reference_id", "stat_area_basis", "stat_area", "stat_area_population",
                          "socio_cluster", "legacy_record_id", "source_file", "source", "source_version")
 
@@ -59,13 +61,16 @@ def _filtered_option_frame(data_store: DataStore, cities: Sequence[str], locatio
         return apply_common_filters(data_store.load_cities(cities), location_filters)
     kept: List[pd.DataFrame] = []
     for frame in frames(cities, OPTION_UNUSED_COLUMNS):
-        selected = apply_common_filters(frame, location_filters)
+        # Resolve reviewed prices before dropping identifiers. Offer ranges
+        # covering both toggle states without retaining source text across cities.
+        selected = with_sale_prices(apply_common_filters(frame, location_filters), include_corrected=True)
         kept.append(selected[[column for column in OPTION_COLUMNS if column in selected.columns]])
         del frame, selected
     return pd.concat(kept, ignore_index=True) if kept else pd.DataFrame(columns=list(OPTION_COLUMNS))
 
 
 def build_filter_options_from_frame(df: pd.DataFrame, apartment_types: Sequence[str]) -> Dict[str, Any]:
+    df = with_sale_prices(df, include_corrected=True)
     # Only the count is shown, so judge outliers on the two columns that decide them.
     cleaned = remove_price_outliers_by_year(df[[c for c in ("price_millions", "deal year") if c in df.columns]])
     rooms = _room_choices(df.get("rooms"))
@@ -220,7 +225,12 @@ def _gush_search_street_matches(
 ) -> List[Dict[str, Any]]:
     streets = street_lookup.dropna(subset=["city", "street", "Gush"]).copy()
     streets["_street_norm"] = streets["street"].astype(str).map(_normalize_text)
-    streets = streets.loc[streets["_street_norm"].str.contains(normalized_query, regex=False)]
+    selected = streets["_street_norm"].str.contains(normalized_query, regex=False)
+    for city, aliases in STREET_ALIASES.items():
+        names = [name for alias, name in aliases.items() if normalized_query in alias]
+        if names:
+            selected |= streets["city"].eq(city) & streets["street"].isin(names)
+    streets = streets.loc[selected]
     if streets.empty:
         return []
 

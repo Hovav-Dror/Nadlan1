@@ -7,6 +7,8 @@ from typing import Any, Iterable, Mapping, Optional, Sequence
 
 import pandas as pd
 
+from .street_spellings import street_selection
+from .price_reviews import apply_reviews
 
 PRICE_TYPE_PRICE = "Price"
 PRICE_TYPE_M2 = "Price / m²"
@@ -19,6 +21,10 @@ SPECIAL_UNKNOWN_VALUE = 999
 MIN_PLAUSIBLE_AREA = 15
 MAX_PLAUSIBLE_AREA = 1000
 MIN_AREA_PER_ROOM = 8
+# Apply the valuation ceiling to extrapolated prices only. Without usable
+# area, 50M is above the 99.99th percentile of national full sales (~34M).
+MAX_PRICE_PER_M2_ILS = 250_000
+MAX_PARTIAL_VALUE_WITHOUT_AREA_ILS = 50_000_000
 MIN_RELIABLE_YEAR_SAMPLE = 10
 MAX_OUTLIER_YEAR_WINDOW = 5
 
@@ -27,6 +33,52 @@ class CalculationServiceError(Exception):
     def __init__(self, public_message: str):
         super().__init__(public_message)
         self.public_message = public_message
+
+
+def _partial_price_exclusions(df: pd.DataFrame, shares: pd.Series, prices: pd.Series) -> pd.Series:
+    """Flag unreliable extrapolations without assuming what a reported share refers to."""
+    high_unit_price = f"שווי מחושב מעל {MAX_PRICE_PER_M2_ILS:,} ₪ למ״ר"
+    high_total = f"שווי מחושב מעל {MAX_PARTIAL_VALUE_WITHOUT_AREA_ILS // 1_000_000} מיליון ₪ ללא שטח אמין"
+    reasons = pd.Series(index=df.index, dtype=pd.CategoricalDtype([high_unit_price, high_total]))
+    partial = shares.gt(0) & shares.lt(1)
+    if not partial.any():
+        return reasons
+    area = pd.to_numeric(df["area"], errors="coerce") if "area" in df else pd.Series(index=df.index, dtype=float)
+    rooms = df["rooms"] if "rooms" in df else pd.Series(index=df.index, dtype=float)
+    usable = plausible_area(area, rooms).fillna(False)
+    reasons.loc[partial & usable & prices.gt(area * MAX_PRICE_PER_M2_ILS)] = high_unit_price
+    reasons.loc[partial & ~usable & prices.gt(MAX_PARTIAL_VALUE_WITHOUT_AREA_ILS)] = high_total
+    return reasons
+
+
+def with_sale_prices(df: pd.DataFrame, *, include_corrected: bool = False) -> pd.DataFrame:
+    """Keep reported ILS separately and use whole-property millions for analysis.
+
+    Work on a projection, never on cached city data. Legacy snapshots have no
+    portion column and retain their existing price semantics.
+    """
+    if type(include_corrected) is not bool:
+        raise CalculationServiceError("בחירת הכללת המחירים המתוקנים אינה תקינה.")
+    if "sale_portion" not in df or not ("price_millions" in df or "price_ils" in df):
+        return df
+    result = df.copy(deep=False)
+    if "price_ils" in df:
+        reported = df["price_ils"]
+    else:
+        reported = pd.to_numeric(df["price_millions"], errors="coerce") * 1e6
+        if "deal_amount" in df:
+            reported = pd.to_numeric(df["deal_amount"], errors="coerce").fillna(reported)
+    result["price_ils"] = reported
+    shares = pd.to_numeric(df["sale_portion"], errors="coerce")
+    prices = pd.to_numeric(reported, errors="coerce") / shares.where(shares.gt(0) & shares.le(1))
+    prices = prices.replace([float("inf"), -float("inf")], float("nan"))
+    # Keep the original amount and share for inspection, even when the
+    # implied price is unsafe to use. This runs before optional IQR trimming.
+    result["price_exclusion"] = _partial_price_exclusions(df, shares, prices)
+    prices = apply_reviews(result, prices, include_corrected)
+    result["full_price_ils"] = prices.where(result["price_exclusion"].isna())
+    result["price_millions"] = result["full_price_ils"] / 1e6
+    return result
 
 
 def price_used(row_or_df: Any, price_type: str) -> Any:
@@ -84,11 +136,14 @@ def remove_price_outliers_by_year(df: pd.DataFrame, column: str = "price_million
     filtered_frames: list[pd.DataFrame] = [
         working.loc[working["_nadlan2_year"].isna() | working["_nadlan2_price"].isna()]
     ]
+    priced = working["_nadlan2_price"].notna()
     min_year = min(years)
     max_year = max(years)
 
     for current_year in years:
-        year_data = working.loc[working["_nadlan2_year"] == current_year]
+        year_data = working.loc[priced & working["_nadlan2_year"].eq(current_year)]
+        if year_data.empty:
+            continue
         reference_data = year_data
 
         if len(year_data) < MIN_RELIABLE_YEAR_SAMPLE:
@@ -97,7 +152,7 @@ def remove_price_outliers_by_year(df: pd.DataFrame, column: str = "price_million
                 window_start = max(min_year, current_year - window_size)
                 window_end = min(max_year, current_year + window_size)
                 reference_data = working.loc[
-                    (working["_nadlan2_year"] >= window_start) & (working["_nadlan2_year"] <= window_end)
+                    priced & working["_nadlan2_year"].between(window_start, window_end)
                 ]
                 window_size += 1
 
@@ -130,7 +185,7 @@ def remove_price_outliers_global_iqr(df: pd.DataFrame, *, multiplier: float = 1.
     iqr = q3 - q1
     lower_bound = q1 - multiplier * iqr
     upper_bound = q3 + multiplier * iqr
-    return df.loc[(values >= lower_bound) & (values <= upper_bound)].copy()
+    return df.loc[values.isna() | values.between(lower_bound, upper_bound)].copy()
 
 
 def requested_metric(payload: Mapping[str, Any]) -> Any:
@@ -184,22 +239,27 @@ def apply_transaction_filters(df: pd.DataFrame, filters: Optional[Mapping[str, A
 
 
 def apply_common_filters(df: pd.DataFrame, filters: Optional[Mapping[str, Any]]) -> pd.DataFrame:
-    if filters is None or df.empty:
+    if filters is None:
         return df.copy()
+    if df.empty:
+        return with_sale_prices(df.copy(), include_corrected=filters.get("include_corrected", False)) if "sale_portion" in filters else df.copy()
 
     # Every filter below returns a new frame, so the source (often a cached city)
     # is never modified; copying it up front only doubled the request's memory.
     result = df
     if filters.get("address"):
-        from .address_search import address_mask
+        from .address_search import report_address_mask
         query = filters["address"]
         if not isinstance(query, str) or len(query) > 160:
             raise CalculationServiceError("כתובת לחיפוש ארוכה מדי או לא תקינה.")
-        addresses = result.get("FULLADRESS", pd.Series("", index=result.index))
-        result = result.loc[address_mask(addresses, query)]
+        result = result.loc[report_address_mask(result, query)]
     location_choice = filters.get("location_basis", "all")
-    if not isinstance(location_choice, str) or location_choice not in {"all", "verified"}:
+    if not isinstance(location_choice, str) or location_choice not in {"all", "verified", "no_estimates"}:
         raise CalculationServiceError("Unknown location basis filter.")
+    if location_choice == "no_estimates":
+        if not {"address_status", "floor_status"}.issubset(result.columns):
+            raise CalculationServiceError("המאגר הנוכחי אינו כולל סיווג נפרד לכתובת ולקומה.")
+        result = result.loc[result.address_status.ne("estimated") & result.floor_status.ne("estimated")]
     if location_choice == "verified" and "location_basis" in result.columns:
         result = result.loc[result["location_basis"].eq("strict_transaction")]
     share_choice = filters.get("sale_portion", "all")
@@ -242,6 +302,10 @@ def apply_common_filters(df: pd.DataFrame, filters: Optional[Mapping[str, Any]])
         include_unknown=_include_unknown(filters, "rooms"),
     )
     result = _apply_range_filter(result, "area", _range_value(filters, "area", "area_range"))
+    # A first, location-only pass must not change the source prices.
+    if "sale_portion" in filters and "sale_portion" in result:
+        result = with_sale_prices(result.copy() if result is df else result,
+                                  include_corrected=filters.get("include_corrected", False))
     result = _apply_range_filter(result, "price_millions", _range_value(filters, "price_millions", "price_range"))
     result = _apply_price_per_m2_filter(result, _range_value(filters, "price_per_m2", "price_per_m2_range"))
     result = _apply_range_filter(result, "deal year", _range_value(filters, "deal year", "deal_year_range", "year"))
@@ -268,18 +332,18 @@ def apply_common_filters(df: pd.DataFrame, filters: Optional[Mapping[str, Any]])
     return result.copy() if result is df else result
 
 
-def summary_by_gush_year(df: pd.DataFrame) -> pd.DataFrame:
+def summary_by_gush_year(df: pd.DataFrame, statistic: str = "median", metric: str = "price_millions") -> pd.DataFrame:
     if df.empty:
         return _empty_summary(["city", "Gush", "deal year"] if "city" in df.columns else ["Gush", "deal year"])
 
     group_columns = [column for column in ["city", "Gush", "deal year"] if column in df.columns]
-    return _summary_by(df, group_columns)
+    return _summary_by(df, group_columns, statistic, metric)
 
 
-def summary_by_city_year(df: pd.DataFrame) -> pd.DataFrame:
+def summary_by_city_year(df: pd.DataFrame, statistic: str = "median", metric: str = "price_millions") -> pd.DataFrame:
     if df.empty:
         return _empty_summary(["city", "deal year"])
-    return _summary_by(df, [column for column in ["city", "deal year"] if column in df.columns])
+    return _summary_by(df, [column for column in ["city", "deal year"] if column in df.columns], statistic, metric)
 
 
 def sp500_normalized(years: Sequence[Any], base_value: Any) -> pd.DataFrame:
@@ -314,22 +378,41 @@ def sp500_normalized(years: Sequence[Any], base_value: Any) -> pd.DataFrame:
     return sp500_filtered[["Year", "date", "PriceUsed", "story"]].sort_values("date").reset_index(drop=True)
 
 
-def _summary_by(df: pd.DataFrame, group_columns: list[str]) -> pd.DataFrame:
+def comparison_index(df: pd.DataFrame, metric: str, statistic: str) -> list[dict[str, Any]]:
+    """Use only years with observations for the plotted metric, including the base."""
+    if df.empty or metric == "n_deals":
+        return []
+    years = pd.to_numeric(df["deal year"], errors="coerce")
+    values = price_used(df, metric).groupby(years, sort=True).agg(statistic).dropna()
+    if values.empty:
+        return []
+    index = sp500_normalized(values.index, values.iloc[0])
+    return [
+        {"year": int(row.Year), "date": row.date.isoformat(),
+         "y": round(float(row.PriceUsed), 3), "tooltip": row.story}
+        for row in index.loc[index["Year"].isin(values.index)].itertuples(index=False)
+    ]
+
+
+def _summary_by(df: pd.DataFrame, group_columns: list[str], statistic: str, metric: str) -> pd.DataFrame:
     if not group_columns:
         return _empty_summary([])
 
-    working = df.copy()
-    working["price_millions"] = pd.to_numeric(working.get("price_millions"), errors="coerce")
-    working["price_per_m2"] = price_used(working, PRICE_TYPE_M2)
-    working["price_per_room"] = price_used(working, PRICE_TYPE_ROOM)
-
+    # Count every transaction, but apply sample thresholds to the values
+    # actually entering the chosen statistic. Count plots use every transaction.
+    working = df[group_columns].copy()
+    working["price_millions"] = price_used(df, PRICE_TYPE_PRICE)
+    working["price_per_m2"] = price_used(df, PRICE_TYPE_M2)
+    working["price_per_room"] = price_used(df, PRICE_TYPE_ROOM)
+    count = ("price_millions", "size") if metric == "n_deals" else (metric, "count")
     return (
         working.groupby(group_columns, dropna=False, observed=True)
         .agg(
             n_deals=("price_millions", "size"),
-            price_millions=("price_millions", "median"),
-            price_per_m2=("price_per_m2", "median"),
-            price_per_room=("price_per_room", "median"),
+            n_valid=count,
+            price_millions=("price_millions", statistic),
+            price_per_m2=("price_per_m2", statistic),
+            price_per_room=("price_per_room", statistic),
         )
         .reset_index()
         .sort_values(group_columns)
@@ -338,7 +421,7 @@ def _summary_by(df: pd.DataFrame, group_columns: list[str]) -> pd.DataFrame:
 
 
 def _empty_summary(group_columns: list[str]) -> pd.DataFrame:
-    return pd.DataFrame(columns=group_columns + ["n_deals", "price_millions", "price_per_m2", "price_per_room"])
+    return pd.DataFrame(columns=group_columns + ["n_deals", "n_valid", "price_millions", "price_per_m2", "price_per_room"])
 
 
 def _apply_exact_filter(df: pd.DataFrame, column: str, selected: Any) -> pd.DataFrame:
@@ -346,8 +429,29 @@ def _apply_exact_filter(df: pd.DataFrame, column: str, selected: Any) -> pd.Data
     if column not in df.columns or not values:
         return df
     normalized_values = {_normalize_text(value) for value in values}
+    if column == "street":
+        return df.loc[street_selection(df, normalized_values)]
     mask = df[column].map(_normalize_text).isin(normalized_values)
     return df.loc[mask]
+
+
+def property_key(value: object) -> Optional[str]:
+    """A cadastral identifier needs three positive integers. Leading zeros are immaterial."""
+    parts = str(value).split("-")
+    if len(parts) != 3:
+        return None
+    try:
+        numbers = [float(part) for part in parts]
+    except ValueError:
+        return None
+    if any(n <= 0 or not n.is_integer() for n in numbers):
+        return None
+    return "-".join(str(int(n)) for n in numbers)
+
+
+def property_keys(frame: pd.DataFrame) -> pd.Series:
+    keys = frame["GUSH"]
+    return keys.map({value: property_key(value) for value in keys.dropna().unique()})
 
 
 def _apply_gush_filter(df: pd.DataFrame, selected: Any) -> pd.DataFrame:

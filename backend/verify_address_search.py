@@ -87,8 +87,14 @@ def run():
             data = post('/api/analysis/deals',payload)
             ids = {row['source_id'] for row in data['table_rows']}
             assert expected <= ids,(city_id,address,'missing records',expected-ids)
-            assert len(ids) == len(data['points']) == len(data['table_rows'])
-            assert {r['id'] for r in data['table_rows']} == {r['id'] for r in data['points']}
+            # Reviewed exclusions remain in the table and CSV, never in price plots.
+            rows = data['table_rows']
+            assert len(ids) == len(rows) == len({r['id'] for r in rows})
+            excluded = [r for r in rows if r['price_exclusion']]
+            assert all(r['price_ils'] is not None and r['full_price_ils'] is None for r in excluded)
+            plotted = {r['id'] for r in rows if not r['price_exclusion']}
+            assert len(plotted) == len(data['points'])
+            assert plotted == {r['id'] for r in data['points']}, (city_id, address)
             # Reverse name/house/city token order; remove typography without changing meaning.
             tokens = re.findall(r'[^\W_]+',re.sub(r"['׳״\"]",'',address))
             variant = '  , '.join(reversed(tokens))

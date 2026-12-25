@@ -1,0 +1,103 @@
+    <header class="street-bar">
+      <a href="./" class="street-sign" aria-label="ניתוח נדל״ן, דף הבית">ניתוח נדל״ן</a>
+      <a href="./" class="street-return">חיפוש חדש</a>
+      <nav class="street-nav" aria-label="קיצורי דרך">
+        <a href="./">חיפוש עסקאות</a>
+        <button type="button" data-atlas>מפת עסקאות</button>
+        <a href="./#compare">השוואת אזורים</a>
+        <a href="./#analysis">ניתוח עסקאות</a>
+      </nav>
+      <button type="button" id="street-filters">מסננים מתקדמים</button>
+      <details id="street-tools">
+        <summary>כל הכלים <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></summary>
+        <nav aria-label="כל הכלים">
+          <a href="./">חיפוש לפי כתובת</a>
+          <button type="button" data-atlas>מפת עסקאות</button>
+          <a href="classic" target="_blank" rel="noopener" class="street-classic">לעיצוב הקודם ↗</a>
+        </nav>
+      </details>
+    </header>
+
+    <section id="street-home" role="main" hidden aria-labelledby="street-question">
+      <div class="street-hero">
+        <div class="street-copy">
+          <h1 id="street-question">בכמה נמכרו דירות?</h1>
+          <p id="street-intro">הזינו כתובת כדי לראות עסקאות בבניין.</p>
+          <div id="street-loading" role="status">טוען את רשימת היישובים…</div>
+          <div id="street-form-slot"></div>
+          <button type="button" id="street-filter-entry">סינון לפי מחיר, חדרים, שטח ועוד ←</button>
+          <p id="street-source-note"><span></span> <a href="./#metadata">מקורות וכיסוי לפי יישוב</a></p>
+        </div>
+        <img src="assets/street.webp" alt="" width="1774" height="887" fetchpriority="high">
+      </div>
+      <nav class="street-routes" aria-label="עוד דרכים לחקור את השוק">
+        <a href="./#budget">
+          <svg viewBox="0 0 100 64" aria-hidden="true">
+            <path d="M47 51V16L70 6l23 10v38H48M70 6v42M54 21v5m8-8v5m-8 9v5m8-8v5m15-14v5m8-2v5m-8 3v5m8-2v5M77 54V43h8v11"/>
+            <path class="street-orange" d="M43 17 70 5l26 11"/>
+            <path class="street-fill" d="M20 29v20c0 7 34 7 34 0V29"/><ellipse cx="37" cy="29" rx="17" ry="5"/>
+            <path d="M20 36c0 7 34 7 34 0M20 43c0 7 34 7 34 0"/>
+            <path class="street-fill" d="M4 45v9c0 7 26 7 26 0v-9"/><ellipse cx="17" cy="45" rx="13" ry="4"/>
+          </svg>
+          מה נמכר בתקציב שלי?
+        </a>
+        <button type="button" data-atlas class="street-map-link">
+          <svg viewBox="0 0 100 64" aria-hidden="true"><path d="M40 26a11 11 0 1 1 20 0L50 43Z"/><circle cx="50" cy="21" r="4"/><path d="M34 31H20l-9 25h78l-9-25H66M34 51h32"/></svg>
+          חיפוש במפה
+        </button>
+        <a href="./#valuation" id="street-valuation" hidden>
+          <svg viewBox="0 0 100 64" aria-hidden="true">
+            <path d="M10 54V17l36-9 28 7v27M46 8v46H5m12-26 29-6 23 5M17 41l29-4 13 2M19 20v4m10-6v4m10-7v4m-20 14v4m10-6v4m10-7v4M23 54v-8h11v8M54 16v5m9-3v5"/>
+            <path class="street-orange street-fill" d="m48 51 39-28 7 9-39 28Zm9-6 3 4m4-9 3 4m4-9 3 4m4-9 3 4"/>
+          </svg>
+          הערכת שווי דירה
+        </a>
+        <a href="./#compare">
+          <svg viewBox="0 0 100 64" aria-hidden="true">
+            <path d="m6 55 11-39 24-6 23 8 22-5 8 39-25 5-32-7ZM41 10l-4 40m27-32 5 39M14 28l25-5m-28 18 27-6m-10-21-6 37m47-11 21-6M67 49l24-6m-12-5 3 16"/>
+            <path class="street-solid" d="M48 25a12 12 0 1 1 22 0L59 43Z"/><circle class="street-fill" cx="59" cy="20" r="4"/>
+          </svg>
+          השוואת רחובות ואזורים
+        </a>
+      </nav>
+      <footer>
+        <a href="./#metadata">מהיכן הנתונים?</a>
+        <a href="./#about">מדריך ואודות</a>
+        <span id="street-counts" class="summary-strip"></span>
+        <a href="classic" target="_blank" rel="noopener">לעיצוב הקודם ↗</a>
+      </footer>
+    </section>
+
+    <section id="street-sources" hidden>
+      <h3>מאיפה מגיעים הנתונים?</h3>
+      <p>מחירי המכירה, התאריכים והחלק שנמכר מגיעים מדיווחי רשות המסים שפורסמו ב<a href="https://www.over.org.il/versions/fd06f5ae-8a4f-4120-b275-8a514ad23499" target="_blank" rel="noopener">גרסאות לעם</a>. האתר מציג עותק של המאגר. מועד הבדיקה של כתובות וקומות אינו מעיד עד מתי דווחו עסקאות בכל יישוב.</p>
+      <p>בקובצי העסקאות האלה אין כתובת או קומה. האתר משלים אותן בנפרד בעזרת <a href="https://www.odata.org.il/dataset/nadlan" target="_blank" rel="noopener">מידע לעם</a>, GovMap, ארכיון מידע נדל״ן ומאגרי הכתובות של <a href="https://www.over.org.il/projects/nadlan" target="_blank" rel="noopener">נדל״ן לעם</a>. אם הפרט הוסק למשל ממכירה אחרת באותו נכס, הוא מסומן כמשוער. עסקה ללא מספר בית עלולה להיעדר מחיפוש בבניין.</p>
+      <p>בחיפוש לפי כתובת מופיעות גם מכירות של חלק מהנכס. בניתוח ובחיפוש לפי תקציב ברירת המחדל היא מכירה של הנכס כולו. כשבוחרים לכלול מחירים מתוקנים, האתר מציג גם את הסכום שדווח ואת הסיבה לתיקון.</p>
+    </section>
+
+    <dialog id="street-atlas" aria-labelledby="atlas-title">
+      <header>
+        <h2 id="atlas-title">מה נמכר באזור?</h2>
+        <button type="button" id="atlas-close" aria-label="סגירת המפה" autofocus>סגירה ×</button>
+      </header>
+      <div class="atlas-layout">
+        <div class="atlas-controls">
+          <form id="atlas-form">
+            <label>יישוב<select id="atlas-city" required></select></label>
+            <label>מחיר מרבי (₪)<input id="atlas-price" type="number" min="1" max="10000000000" inputmode="numeric" placeholder="ללא הגבלה"></label>
+            <label>מספר חדרים<select id="atlas-rooms">
+              <option value="">ללא הגבלה</option><option>1</option><option>1.5</option><option>2</option><option>2.5</option><option>3</option><option>3.5</option><option>4</option><option>4.5</option><option>5</option><option>5.5</option><option value="6">6 ומעלה</option>
+            </select></label>
+            <button type="submit">הצגת עסקאות</button>
+          </form>
+          <a id="atlas-more" href="./#budget?filters=1" target="_blank" rel="noopener">מסננים מתקדמים וטבלת עסקאות ↗</a>
+          <p id="atlas-period"></p>
+          <p id="atlas-status" role="status"></p>
+          <div id="atlas-list"></div>
+        </div>
+        <div class="atlas-surface">
+          <div id="atlas-map" class="market-map" aria-label="מפת מחירי מכירה"></div>
+          <p id="atlas-caption">המיקומים משוערים. לחצו על מחיר לפרטי העסקה או על מספר להגדלה.</p>
+        </div>
+      </div>
+    </dialog>

@@ -6,6 +6,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import pandas as pd
 
+from .location_notes import location_note
+from .price_reviews import REVIEW_COLUMNS
 from .calculations import (
     PRICE_TYPE_M2,
     PRICE_TYPE_PRICE,
@@ -90,9 +92,26 @@ def build_analysis_deals_response(data_store: DataStore, payload: Optional[Mappi
 
     prepared = _with_display_calculations(filtered, price_type)
     insights = build_analysis_insights(prepared)
+    # Keep unpriced shares available for inspection without displacing any
+    # plotted transactions from the bounded table or including them in overlays.
+    unpriced = None
+    if "full_price_ils" in prepared and insights["missing_price_deals"]:
+        missing_value = prepared["full_price_ils"].isna() & prepared["price_ils"].notna()
+        unpriced = prepared.loc[prepared.index[missing_value][-limit:]]
     prepared = prepared.loc[pd.to_numeric(prepared["PriceUsed"], errors="coerce").notna()].copy()
     if insights["missing_price_deals"]:
-        warnings.append(f'{insights["missing_price_deals"]} עסקאות ללא ערך תקין למדד המחיר הנבחר; הן נספרות בהיקף העסקאות אך אינן נכללות בגרפי המחיר.')
+        excluded = int(filtered["price_exclusion"].count()) if "price_exclusion" in filtered else 0
+        missing = insights["missing_price_deals"]
+        message = f'עסקאות ללא ערך תקין למדד הנבחר ({missing:,}) נספרות בהיקף העסקאות אך אינן נכללות בגרפי המחיר.'
+        if excluded:
+            message += f' מתוכן {excluded:,} עקב שווי חריג. הסכום המדווח וסיבת ההחרגה מופיעים בייצוא CSV.'
+        warnings.append(message)
+    corrected = int(prepared["price_corrected"].sum()) if "price_corrected" in prepared else 0
+    available = int(filtered["correction_ils"].count()) if "correction_ils" in filtered else 0
+    if corrected:
+        warnings.append(f'בניתוח נכללו {corrected:,} דיווחים עם מחיר מתוקן. בגרף העסקאות הם מסומנים במעוין כתום.')
+    elif available and not filtered["price_corrected"].any():
+        warnings.append(f'ל־{available:,} דיווחים יש מחיר חלופי. כדי לכלול אותו סמנו ״לכלול עסקאות עם מחיר מתוקן״.')
     filtered_rows = int(len(prepared))
 
     if filtered.empty:
@@ -110,6 +129,8 @@ def build_analysis_deals_response(data_store: DataStore, payload: Optional[Mappi
     warnings.extend(_category_warnings(prepared, aesthetic_columns, aesthetic_labels))
 
     points = _point_rows(sampled, aesthetic_columns)
+    if unpriced is not None and not unpriced.empty and len(sampled) < limit:
+        sampled = pd.concat([sampled, unpriced.tail(limit - len(sampled))])
     table_rows = _table_rows(sampled)
     summary = _summary_stats(prepared, price_type)
     overlays, overlay_warnings = _overlays(
@@ -133,6 +154,7 @@ def build_analysis_deals_response(data_store: DataStore, payload: Optional[Mappi
                 "outlier_rows": outlier_rows,
                 "filtered_rows": filtered_rows,
                 "returned_rows": len(points),
+                "corrected_rows": corrected,
             },
             "overlays": overlays,
             "warnings": warnings,
@@ -393,7 +415,7 @@ def _nice_breaks(min_value: float, max_value: float, target_bins: int, *, max_bi
     span = max_value - min_value
     target_bins = max(1, target_bins)
     min_bins = min(3, max_bins)
-    best: Optional[tuple[tuple[float, float, float], List[float]]] = None
+    best: Optional[tuple[tuple[int, int, int, float], List[float]]] = None
 
     base_step = _nice_step(span / target_bins)
     base_power = math.floor(math.log10(base_step)) if base_step > 0 else 0
@@ -458,6 +480,7 @@ def _point_rows(df: pd.DataFrame, aesthetic_columns: Mapping[str, str]) -> List[
             "year": _compact_number(row.get("deal year")),
             "y": _compact_number(row.get("PriceUsed")),
             "tooltip": _tooltip(row),
+            "price_corrected": bool(row.get("price_corrected", False)),
         }
         for response_key, column in aesthetic_columns.items():
             if column in df.columns:
@@ -477,6 +500,8 @@ def _table_rows(df: pd.DataFrame) -> List[Dict[str, Any]]:
                 "street": _display_value(row.get("street")),
                 "gush": _display_value(row.get("Gush")),
                 "address": _display_address(row),
+                "address_status": _display_value(row.get("address_status")),
+                "floor_status": _display_value(row.get("floor_status")),
                 "deal_year": _compact_number(row.get("deal year")),
                 "price_millions": _compact_number(row.get("price_millions")),
                 "price_per_m2": _compact_number(row.get("price_per_m2")),
@@ -485,6 +510,10 @@ def _table_rows(df: pd.DataFrame) -> List[Dict[str, Any]]:
                 "area": _compact_number(row.get("area")),
                 "rooms": _compact_number(row.get("rooms")),
                 "floor": _compact_number(row.get("floor")),
+                "floor_text": _display_value(row.get("floor_text")),
+                "address_evidence": _display_value(row.get("address_evidence")),
+                "floor_evidence": _display_value(row.get("floor_evidence")),
+                "govmap_object_id": _display_value(row.get("govmap_object_id")),
                 "roof": _display_value(row.get("roof")),
                 "apartment_type": _display_value(row.get("apt type")),
                 "new_project": _display_value(row.get("New_Project")),
@@ -496,7 +525,10 @@ def _table_rows(df: pd.DataFrame) -> List[Dict[str, Any]]:
                 "source_id": _display_value(row.get("source_id")),
                 "record_id": _display_value(row.get("_record_id", row.get("source_id"))),
                 "gush_code": _display_value(row.get("GUSH")),
-                "price_ils": _compact_number(row.get("deal_amount") if pd.notna(row.get("deal_amount")) else row.get("price_millions", 0) * 1e6),
+                "price_ils": _compact_number(row.get("price_ils") if "price_ils" in row else row.get("price_millions", float("nan")) * 1e6),
+                "full_price_ils": _compact_number(row.get("full_price_ils")),
+                "price_exclusion": _display_value(row.get("price_exclusion")),
+                **{key: _display_value(row.get(key)) for key in REVIEW_COLUMNS},
                 "build_year": _compact_number(row.get("build_year")),
                 "building_age": _compact_number(row.get("building age")),
                 "building_floors": _compact_number(row.get("build_floors")),
@@ -702,11 +734,32 @@ def _nunique(values: Any) -> int:
 
 
 def _tooltip(row: Mapping[str, Any]) -> Optional[str]:
-    if "location_basis" in row:
+    if "location_basis" in row or row.get("price_corrected"):
         basis = {"strict_transaction": "כתובת וקומה בהתאמת עסקה מחמירה", "property_reference": "כתובת/קומה בייחוס לפי מזהה; לא אומתו לעסקה זו", "govmap_transaction": "כתובת וקומה מאותה עסקה ב־GovMap", "govmap_property": "כתובת/קומה של הדירה לפי GovMap; לא אומתו לעסקה זו", "govmap_building": "כתובת הבניין לפי GovMap", "unmatched": "כתובת או קומה לא ידועות"}
-        parts = [_date_value(row.get("date")), _display_address(row),
-                 "קומה: " + str(_display_value(row.get("floor"))),
-                 basis.get(row.get("location_basis"), ""), row.get("GUSH")]
+        floor = _display_value(row.get("floor"))
+        if floor is None:
+            floor = _display_value(row.get("floor_text"))
+        label = basis.get(str(row.get("location_basis")), "")
+        if _display_value(row.get("floor_text")):
+            label = "תיאור הקומה לפי דיווח ב־GovMap"
+        label = location_note(row.get("quality_flags")) or label
+        address = _display_address(row)
+        if row.get("address_status"):
+            label = ""
+            if address and row.get("address_status") == "estimated":
+                address += " (כתובת משוערת)"
+            if floor is not None and row.get("floor_status") == "estimated":
+                floor = str(floor) + " (קומה משוערת)"
+        parts = [_date_value(row.get("date")), address,
+                 "קומה: " + str(floor) if floor is not None else None, label, row.get("GUSH")]
+        share = pd.to_numeric(row.get("sale_portion"), errors="coerce")
+        if row.get("price_corrected"):
+            parts.extend([f'מחיר מתוקן {row["full_price_ils"]:,.0f} ₪',
+                          f'סכום מדווח {row["price_ils"]:,.0f} ₪ עבור {share * 100:g}% מהנכס',
+                          row["price_review_note"]])
+        elif pd.notna(share) and 0 < share < 1 and pd.notna(row.get("full_price_ils")):
+            parts.extend([f'סכום העסקה ל־{share * 100:g}% מהנכס {row["price_ils"]:,.0f} ₪',
+                          f'שווי מחושב לנכס שלם {row["full_price_ils"]:,.0f} ₪'])
         return "<br>".join(escape(str(part)) for part in parts if part)
     story = row.get("story")
     if story is None or pd.isna(story):
@@ -718,6 +771,8 @@ def _display_address(row: Mapping[str, Any]) -> Any:
     full_address = _display_value(row.get("FULLADRESS"))
     if full_address:
         return full_address
+    if "gazetteer_street" in str(row.get("quality_flags", "")):
+        return str(row.get("street")) + " (מספר בית חסר)"
     if "source_id" in row:
         return None
 

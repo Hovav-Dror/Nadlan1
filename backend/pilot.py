@@ -1,17 +1,18 @@
 """Run the isolated OVER pilot: python -m backend.pilot --port 5051 [--data-dir data_over_national]."""
 import argparse
 import os
+from pathlib import Path
+from typing import Optional
+
 from .app import create_app
 from .config import Config
 
 
 class PilotConfig(Config):
     DATA_DIR = Config.PROJECT_ROOT / os.environ.get('NADLAN2_PILOT_DATA_DIR', 'data_over_linked')
-    LEGACY_DATA_DIR = Config.PROJECT_ROOT / 'data'
-    CACHE_DIR = Config.PROJECT_ROOT / '.cache_over'
+    LEGACY_DATA_DIR: Optional[Path] = Config.PROJECT_ROOT / 'data'
     APP_NAME = 'ניתוח נדל״ן — פיילוט גרסאות לעם'
     APP_VERSION = '0.3.0-over-pilot'
-    CITY_CACHE_MAX_ITEMS = 4
 
 
 if __name__ == '__main__':

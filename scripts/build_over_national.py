@@ -44,7 +44,7 @@ from profile_over_nadlan import RAW, local_path  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 GOVMAP = ROOT / 'data/raw/govmap_deals_v10/govmap_deals_v10.parquet'
 GOVMAP_SOURCE = {'label': 'GovMap — עסקאות נדל"ן (שכבה 16), דרך גרסאות לעם', 'version': 10,
-                 'detected_at': '2026-12-04', 'url': 'https://www.over.org.il/versions/13e7d99a-1991-48ef-b382-3c3895aa7b04'}
+                 'detected_at': '2026-12-04', 'url': 'https://www.over.org.il/versions/4174aac2-c8b2-443e-9425-3773ce47c8da'}
 STAT22 = ROOT / 'data/raw/cbs_stat_areas/a13c151c.geojson'
 SOCIO11 = ROOT / 'data/raw/cbs_stat_areas/5fa5cab4.geojson'
 GUSH_LAYER = ROOT / 'data/raw/gush_shape/sub_gush_all.geojson.gz'
