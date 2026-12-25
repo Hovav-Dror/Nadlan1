@@ -37,6 +37,17 @@ def check_selection():
     first = original["comparables"][0]["id"]
     edited = build_valuation_response(store, {**request, "toggle_ids": [first]})
     assert edited["estimate"]["count"] == 69
+    assert original['asking'] is None
+    wanted = build_valuation_response(store, {**request, "asking_price": "2000000"})["asking"]
+    assert wanted["sqm"] == 25000 and wanted["percentile"] == 100 and wanted["distribution"] == [0,0,70,0,0]
+    wanted = build_valuation_response(store, {**request, "asking_price": 1600000, "toggle_ids":[first]})["asking"]
+    assert wanted["percentile"] == 0 and wanted["nearby"][0]["count"] == sum(wanted["distribution"]) == 69
+    for value in (-1, True, "NaN", 1.3):
+        try:
+            build_valuation_response(store, {**request, "asking_price": value})
+        except ValuationError:
+            continue
+        raise AssertionError(value)
     assert sum(t["count"] for t in edited["tiers"]) == 69
     assert not edited["comparables"][0]["included"]
     # Only the normalized amounts satisfy the lower price and per-m² gates

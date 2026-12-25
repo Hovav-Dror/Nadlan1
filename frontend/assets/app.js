@@ -212,6 +212,11 @@
   function urlForTab(tab) {
     var url = new URL(window.location.href);
     var query = url.hash.split("?")[1];
+    if(tab!=="budget" && query && query.includes("search=")) {
+      const params=new URLSearchParams(query);
+      params.delete("search");
+      query=params.toString();
+    }
     url.hash = tab + (query ? "?" + query : "");
     return url;
   }
@@ -222,9 +227,14 @@
 
   function activateTab(tab, updateHash) {
     if (!validTab(tab)) tab = "analysis";
+    // The budget report opens after tab activation. Any later navigation,
+    // including Home or reselecting Analysis, returns to the ordinary panels.
+    byId("budget-trend").hidden = true;
+    if(tab!=="budget" && byId("budget-result-map")?.classList?.contains("budget-expanded")) byId("budget-expand").click();
     if(updateHash && document.body.dataset.activeTab && document.body.dataset.activeTab!==tab) rememberNavigation();
     document.body.dataset.activeTab = tab;
-    byId("share-view").hidden = tab === "valuation";
+    byId("share-view").hidden = tab === "valuation" || tab === "budget";
+    if (tab === "budget" && window.openBudget) window.openBudget({getJson, postJson, escapeHtml});
     byId("share-view-state").textContent = "";
     renderPilotCoverage();
     if (byId("pilot-address-lookup")) byId("pilot-address-lookup").open = tab === "analysis" && state.analysisMode === "lookup";
@@ -328,6 +338,7 @@
     });
     byId("run-compare").addEventListener("click", runCompare);
     byId("cancel-compare").addEventListener("click", function () { cancelRequest("compare"); });
+    window.initRegionCompare?.({getJson,postJson,escapeHtml,draw:()=>openBudgetMap()});
     byId("load-compare-raw").addEventListener("click", runCompareRawPreview);
     byId("auto-update-compare").addEventListener("change", function () {
       scheduleCompareAutoUpdate("auto-toggle");
@@ -367,7 +378,11 @@
     });
     byId("run-map").addEventListener("click", runGushMap);
     byId("fit-map-selection").addEventListener("click", fitMapToSelection);
+    byId("block-apply").addEventListener("click", updateBlockMetrics);
+    byId("block-pins").addEventListener("change", updateBlockMetrics);
     byId("map-color-mode").addEventListener("change", function () {
+      if (!["selection","deals"].includes(this.value)) { updateBlockMetrics();return; }
+      byId("block-note").textContent="";
       renderGushMap(state.latestMapData, { fitSelection: false });
     });
     byId("map-show-labels").addEventListener("change", function () {
@@ -1208,6 +1223,8 @@
       state.latestAnalysisData = data;
       state.successfulAnalysisPayload = payload;
       state.latestAnalysisRows = data.table_rows || [];
+      window.marketMaps?.transactions("analysis", state.latestAnalysisRows, {postJson, select:selectDeal,
+        total:data.counts?.outlier_rows, chart:byId("analysis-chart")});
       state.selectedPointId = null;
       renderAnalysisChart(data);
       renderSelectedDeal(null);
@@ -1252,6 +1269,7 @@
       var response = await postJson(endpoints.compareSummary, payload, { signal: controller.signal });
       if (requestId !== state.compareRequestId) return;
       var data = response.data || {};
+      window.marketMaps?.clear("compare");
       renderCompareContext(data, payload);
       renderSeriesChart("compare-chart", data.series || [], data.overlays || {}, "Compare Areas", compareYAxisLabel(data), compareSeriesChartOptions());
       renderMetrics("compare-counts", data.counts);
@@ -1287,6 +1305,7 @@
       var response = await postJson("api/compare/raw", payload);
       if (requestId !== state.compareRawRequestId) return;
       var data = response.data || {};
+      window.marketMaps?.transactions("compare", data.rows || [], {postJson});
       renderTable("compare-raw-table", data.rows || [], compareRawColumns(), {
         sortable: true,
         filterable: true,
@@ -1323,6 +1342,7 @@
       var transformed = transformSeriesForMode(data.series || [], data.overlays || {}, chartMode);
       renderSeriesChart("city-chart", transformed.series, transformed.overlays, "City Comparison", cityChartYAxisLabel(data.y_variable, chartMode), citySeriesChartOptions());
       renderMetrics("city-counts", data.counts);
+      window.marketMaps?.cities(data,{getJson,label:yLabel(data.y_variable)});
       renderCityInsights(data.city_stats);
       renderCityFilterSummary(data);
 
@@ -1364,6 +1384,7 @@
       if (requestId !== state.gushRequestId) return;
       var data = response.data || {};
       state.latestGushPerformance = data;
+      window.marketMaps?.trends(data,{postJson,city:payload.city});
       renderSeriesChart("gush-chart", data.series || [], data.overlays || {}, "Gush Performance", yLabel(data.y_variable), performanceSeriesChartOptions());
       renderMetrics("gush-counts", data.counts);
       renderGushPerformanceSummary(data);
@@ -1395,6 +1416,8 @@
       var response = await postJson(endpoints.gushMap, payload);
       if (requestId !== state.mapRequestId) return;
       var data = response.data || {};
+      state.blockLayer?.remove();state.blockLayer=null;
+      byId("block-note").textContent="";
       state.latestMapData = data;
       renderGushMap(data, {
         fitSelection: options.fitSelection !== false,
@@ -1403,6 +1426,7 @@
       renderMetrics("map-counts", data.counts);
       renderMapSourceNote(data.source);
       renderMissingGushes(data);
+      if (byId("block-pins").checked || !["selection","deals"].includes(byId("map-color-mode").value)) updateBlockMetrics();
       setNotice("map-state", warningText(response) || "Map updated. Click a polygon to add or remove a Gush.", warningText(response) ? "warning" : "ok");
     } catch (error) {
       if (requestId !== state.mapRequestId) return;
@@ -1538,6 +1562,8 @@
     };
   }
 
+  var locationInfo = window.NadlanLocation;
+
   function pilotActive() {
     var source = state.meta && state.meta.source;
     return Boolean(source && (source.pilot || source.location_references));
@@ -1602,6 +1628,34 @@
   }
 
   function bindWorkspaceActions() {
+    document.addEventListener("budget-value",function(event) {
+      const {city,r,button,partial}=event.detail;
+      const item=state.meta.cities.find(c=>c.name===city);
+      if(!item) return;
+      activateTab("valuation",true);
+      const field=k=>byId("valuation-"+k);
+      const input=byId("panel-valuation").querySelector(".city-search-input");
+      if(input) input.value="";
+      field("city").value=item.id;
+      const address=field("address");
+      address.value=(r.address||"").replace(/\s*\(.*\)$/,"");
+      address.dispatchEvent(new Event("input",{bubbles:true}));
+      field("area").value=r.area??"";
+      field("rooms").value=r.rooms??"";
+      field("floor").value=r.floor??"";
+      field("build-year").value=r.build_year??"";
+      field("include-partial").checked=!!partial;
+      field("include-corrected").checked=!!event.detail.corrected;
+      if(field("asking")) field("asking").value="";
+      field("kind").value=r.type==="דירת גן"?"garden":r.type==="דירת גג"?"roof":
+        /קוטג|בית בודד/.test(r.type)?"house":"apartment";
+      const back=byId("budget-return");
+      back.hidden=false;
+      back.querySelector("span").textContent="פרטים מעסקה ב"+city+" · בדקו את הכתובת ואת נתוני הנכס לפני חישוב."+
+        (r.address_status ? " " + locationInfo.explain(r) : r.location_note ? " " + r.location_note : "");
+      back.querySelector("button").onclick=()=>{activateTab("budget",true);button.focus();};
+      address.focus();back.scrollIntoView({block:"center"});
+    });
     window.initValuation({postJson, dealUrl, escapeHtml, formatDealDate, formatNumber, setNotice});
     document.body.dataset.analysisMode=state.analysisMode;
     byId("navigation-back").addEventListener("click",function(){window.history.back();});
@@ -1616,6 +1670,15 @@
       byId("pilot-address-lookup").open=true;
       byId("pilot-address-lookup").scrollIntoView({block:"start"});
       byId("address-lookup-query").focus({preventScroll:true});
+    });
+    document.querySelector(".quick-start").addEventListener("click", function(event) {
+      var button = event.target.closest("[data-start]");
+      if (!button) return;
+      var tab = button.dataset.start;
+      if (tab === "lookup") return byId("open-address-search").click();
+      activateTab(tab, true);
+      byId("tab-" + tab).focus({preventScroll:true});
+      byId("tab-" + tab).scrollIntoView({block:"nearest", inline:"nearest"});
     });
     var rail=document.querySelector(".control-panel");
     var sections=Array.from(rail.children).slice(0,2);rail.prepend(area);
@@ -1634,7 +1697,7 @@
       });},150);
     });
     var lookupStage=document.createElement("section");lookupStage.id="lookup-results-stage";lookupStage.hidden=true;
-    ["address-lookup-state","lookup-actions","address-lookup-results"].forEach(function(id){lookupStage.appendChild(byId(id));});
+    ["address-lookup-state","lookup-actions","address-spatial","address-lookup-results"].forEach(function(id){lookupStage.appendChild(byId(id));});
     byId("panel-analysis").prepend(lookupStage);
     byId("share-view").addEventListener("click", shareCurrentView);
     byId("lookup-analyze-address").addEventListener("click", function () { openLookupContext("building"); });
@@ -1753,6 +1816,7 @@
     byId("lookup-actions").hidden = true;
     byId("lookup-results-stage").hidden=false;
     document.body.dataset.analysisMode="lookup";
+    window.marketMaps?.clear("address");
     byId("address-lookup-results").innerHTML = "";
     setBusy("run-address-lookup", true);
     setNotice("address-lookup-state", "מחפש עסקאות במאגר הפעיל…", "loading");
@@ -1763,6 +1827,9 @@
       renderSelectedDeal(null);
       document.body.dataset.analysisMode="lookup";
       renderLookupResults(response.data);
+      window.marketMaps?.transactions("address",response.data.rows || [], {
+        postJson, dealUrl: (city, id) => dealUrl(city, id, request.include_corrected), near:openBudgetMap
+      });
       persistSharedView();
       rememberNavigation();
       renderPilotCoverage();
@@ -1797,6 +1864,17 @@
       partial && "חלק מנכס " + formatNumber(partial),
       unknown && "חלק לא ידוע " + formatNumber(unknown)
     ].filter(Boolean).join(" · ");
+  }
+
+  function openBudgetMap(point) {
+    function start() {
+      if(point) document.dispatchEvent(new CustomEvent("budget-near",{detail:point}));
+      byId("budget-draw").click();
+    }
+    const waiting=byId("budget-form").hidden;
+    if(waiting) document.addEventListener("budget-ready",start,{once:true});
+    activateTab("budget",true);
+    if(!waiting) start();
   }
 
   function renderLookupResults(data) {
@@ -2037,7 +2115,7 @@
   function captureView() {
     var controls={};
     document.querySelectorAll('input[id],select[id]').forEach(function(input){
-      if(!input.closest('.control-panel,.tab-panel,#pilot-address-lookup') || input.closest('table') || /search|picker/.test(input.id) || input.id==='coverage-city-search')return;
+      if(!input.closest('.control-panel,.tab-panel,#pilot-address-lookup') || input.closest('table,#panel-budget') || /search|picker/.test(input.id) || input.id==='coverage-city-search')return;
       controls[input.id]=input.type==='checkbox'?input.checked:input.multiple?selectedValues(input):input.value;
     });
     return {version:1,tab:document.body.dataset.activeTab,mode:state.analysisMode || "chart",controls:controls,lookup:state.lookupRequest || null};
@@ -2163,6 +2241,8 @@
       "החיפוש כולל מכירות חלקיות, ללא מסנני הניתוח. מקור הכתובת והקומה מופיע בכל תוצאה." :
       "החיפוש במאגר מידע לעם — התמנון, ללא מסנני הניתוח. נתוני רשות המסים החדשים אינם פעילים בגרסה זו.";
     byId("open-address-search").hidden=false;
+    document.querySelector('[data-start="lookup"]').disabled = false;
+    document.querySelector('[data-start="valuation"]').hidden = !pilotActive();
     setOptions(byId("address-lookup-city"), majorCityFirstOptions(state.meta.cities), false);
     attachCitySearch(byId("address-lookup-city"), state.meta.cities);
     byId("address-lookup-city").value = byId("city-select").value;
@@ -2359,6 +2439,10 @@
     }
     Plotly.react("analysis-chart", chartSpec.traces, chartSpec.layout, {responsive: true, displaylogo: false}).then(function () {
       if (chart.removeAllListeners) chart.removeAllListeners("plotly_click");
+      if(chart.removeAllListeners) chart.removeAllListeners("plotly_selected");
+      chart.on("plotly_selected", function(event){
+        window.marketMaps?.selected(event?.points?.map(p=>p.customdata).filter(Boolean)||[]);
+      });
       chart.on("plotly_click", function (event) {
         var point = event.points && event.points[0];
         if (point && point.customdata) selectDeal(point.customdata);
@@ -2630,6 +2714,63 @@
     Plotly.react(targetId, traces, layout, {responsive:true,displaylogo:false});
   }
 
+  async function updateBlockMetrics() {
+    const map=state.leafletMap,data=state.latestMapData;
+    const note=byId("block-note"), mode=byId("map-color-mode"), city=data?.selection?.city;
+    if(!map || !city) {note.textContent="בחרו יישוב ועדכנו את המפה תחילה.";return;}
+    const q={include:[city],months:+byId("block-months").value,price_max:+byId("block-ceiling").value,
+      minimum:1,gush_metrics:true,map_points:true,map_facts:true,areas:[]};
+    if(!Number.isSafeInteger(q.price_max) || q.price_max<=0) {note.textContent="הזינו תקציב חיובי בשקלים.";return;}
+    const cacheKey=q.months+"-"+q.price_max;
+    const generation=state.blockRequest=(state.blockRequest||0)+1;
+    note.textContent="טוען נתוני עסקאות…";
+    try {
+      if(data.blockKey!==cacheKey) {
+        // An automatic boundary refresh and a metric change can overlap.
+        // Share identical requests and serialize different scans on this page.
+        const key=JSON.stringify([city,cacheKey]);
+        if(state.blockPending?.key!==key) {
+          const before=state.blockPending?.promise;
+          const promise=Promise.resolve(before).catch(()=>{}).then(()=>postJson("api/budget",q));
+          state.blockPending={key,promise};
+        }
+        const job=state.blockPending;
+        let response;
+        try {response=await job.promise;}
+        finally {if(state.blockPending===job) state.blockPending=null;}
+        if(state.latestMapData!==data || generation!==state.blockRequest) return;
+        data.blockResult=response.data.rows.concat(response.data.others);
+        data.blockKey=cacheKey;
+      }
+      const rows=data.blockResult, metrics=rows[0]?.gush_metrics||{};
+      const numbers=Object.values(metrics).map(m=>m[mode.value]).filter(v=>v!=null).sort((a,b)=>a-b);
+      const low=numbers[Math.floor(numbers.length/3)],high=numbers[Math.floor(numbers.length*2/3)];
+      for(const f of data.geojson.features) {
+        const p=f.properties,m=metrics[String(p.gush)],v=m?.[mode.value];
+        p.blockColor=v==null?"#c4cbd2":mode.value==="change"?(v<0?"#db892e":"#1568aa"):
+          v>=high?"#124779":v>=low?"#5698c6":"#cbe4fa";
+        p.blockSmall=m && (m.count<5 || mode.value==="change" && v<0);
+        p.blockText=v==null?"":mode.selectedOptions[0].textContent+" · "+formatNumber(v)+" · "+m.count+" עסקאות";
+      }
+      renderGushMap(data,{fitSelection:false});
+      state.blockLayer?.remove();state.blockLayer=null;
+      const parts=["מכירות מלאות ב"+city+" ב־"+q.months+" החודשים האחרונים במאגר, לאחר בדיקת מחיר ושטח."];
+      if(!["selection","deals"].includes(mode.value)) {
+        parts.push(mode.value==="change"?"שינוי בין 12 החודשים הראשונים והאחרונים. נדרשות שנתיים ולפחות 5 ערכים בכל תקופה. ירידה בכתום מקווקו, עלייה בכחול.":
+          numbers.length?"כחול בינוני מ־"+formatNumber(low)+", כהה מ־"+formatNumber(high)+". קו מקווקו מתחת ל־5 עסקאות.":"אין ערכים למדד.");
+        parts.push("אפור מציין ערך חסר. מסגרת עבה מציינת בחירה.");
+      }
+      if(byId("block-pins").checked && rows.length) {
+        const source=window.budgetFacts(rows);
+        state.blockLayer=window.budgetSales({map,rows,query:q,fmt:v=>typeof v==="number"?formatNumber(v):escapeHtml(String(v??"—")),
+          postJson,note,bounds:L.latLngBounds([]),source});
+        state.blockLayer.start();
+        parts.push(note.textContent);
+      }
+      note.textContent=parts.join(" ");
+    } catch(e) {if(state.latestMapData===data && generation===state.blockRequest) note.textContent=e.message;}
+  }
+
   function renderGushMap(data, options) {
     options = options || {};
     var chart = byId("gush-map-chart");
@@ -2736,6 +2877,10 @@
   function mapFeatureStyle(feature, mode, maxDeals) {
     var properties = feature.properties || {};
     var selected = Boolean(properties.selected);
+    if(!["selection","deals"].includes(mode)) return {
+      fillColor:properties.blockColor||"#c4cbd2",color:selected?"#102234":"#425968",weight:selected?4:1.6,
+      fillOpacity:selected ? 0.8 : 0.6,dashArray:properties.blockSmall?"5 4":null
+    };
     var fill = selected ? "#b04a4a" : "#cfd9d6";
     if (mode === "deals" && !selected) {
       fill = mapDealColor(Number(properties.deals || 0), maxDeals);
@@ -2765,6 +2910,7 @@
       "עיר: " + escapeHtml(valueOrDash(properties.city)),
       "גוש: " + escapeHtml(valueOrDash(properties.gush)),
       "עסקאות: " + escapeHtml(valueOrDash(properties.deals)),
+      properties.blockText && !["selection","deals"].includes(byId("map-color-mode").value) ? escapeHtml(properties.blockText) : "",
       properties.representative_street ? "רחוב מייצג: " + escapeHtml(properties.representative_street) : "",
       properties.STATUS_TEX ? "סטטוס: " + escapeHtml(properties.STATUS_TEX) : "",
       properties.selected ? "<b>נבחר</b>" : "לחצו לבחירה"
@@ -3362,7 +3508,8 @@
     }
   }
 
-  function selectDeal(rowId, markerTarget) {
+  function selectDeal(rowId, markerTarget, fromMap) {
+    if(!fromMap) window.marketMaps?.focus(rowId);
     state.selectedPointId = rowId;
     document.querySelectorAll('#analysis-table tbody tr').forEach(function (rowEl) {
       rowEl.classList.toggle("is-selected", rowEl.dataset.rowId === rowId);
@@ -3371,7 +3518,7 @@
     if(row && row.record_id)pushNavigation(dealUrl(row.city,row.record_id,state.successfulAnalysisPayload?.filters?.include_corrected));
     state.analysisMode="chart";
     renderSelectedDeal(row || null);
-    if(row)byId("selected-deal").scrollIntoView({block:"nearest"});
+    if(row && !fromMap)byId("selected-deal").scrollIntoView({block:"nearest"});
     markSelectedDealOnChart(rowId, markerTarget);
     rememberNavigation();
   }

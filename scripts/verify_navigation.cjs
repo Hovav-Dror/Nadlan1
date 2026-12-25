@@ -54,3 +54,21 @@ assert.equal(resizes,0,'A chart hidden by route navigation must not be resized')
 plot.getBoundingClientRect=()=>({width:600,height:390});
 context.schedulePlotResize('analysis-chart');assert.equal(resizes,1);
 console.log('PASS: route changes skip hidden plots and resize visible charts');
+
+// A quarterly budget report shares the Analysis tab with the ordinary chart.
+Object.assign(context, {
+  validTab:()=>true, renderPilotCoverage(){}, renderActiveFilterChips(){},
+  updateSelectionSummary(){}, updateCompareSelectionState(){}, activeGushSelection:()=>[]
+});
+vm.runInContext(definition('activateTab'),context);
+const trend=element('budget-trend');
+trend.hidden=false;
+context.showMainView(false);
+assert.equal(document.body.dataset.activeTab,'analysis');
+assert.equal(trend.hidden,true,'Home must close a quarterly report even within Analysis');
+for(const tab of ['analysis','budget']){
+  trend.hidden=false;
+  context.activateTab(tab,false);
+  assert.equal(trend.hidden,true,'Selecting '+tab+' must dismiss a quarterly report');
+}
+console.log('PASS: Home and tab navigation leave the quarterly budget report');

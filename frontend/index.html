@@ -6,14 +6,21 @@
     <base href="./">
     <title>ניתוח נדל״ן</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-    <link rel="stylesheet" href="assets/app.css?v=20261225-prices1">
+    <link rel="stylesheet" href="assets/app.css?v=20261225-budget4">
     <script src="assets/plotly.min.js" defer></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
-    <script src="assets/data-quality.js" defer></script>
-    <script src="assets/analysis-insights.js" defer></script>
-    <script src="assets/valuation.js?v=20261225-prices1" defer></script>
-    <script src="assets/app.js?v=20261225-prices1" defer></script>
-    <script src="assets/ui-layout.js" defer></script>
+    <script src="assets/data-quality.js?v=20261225-locations2" defer></script>
+    <script src="assets/analysis-insights.js?v=20261225-locations2" defer></script>
+    <script src="assets/valuation.js?v=20261225-budget4" defer></script>
+    <script src="assets/budget-sales.js?v=20261225-budget4" defer></script>
+    <script src="assets/budget-map.js?v=20261225-budget4" defer></script>
+    <script src="assets/budget-view.js?v=20261225-budget4" defer></script>
+    <script src="assets/budget-library.js?v=20261225-budget4" defer></script>
+    <script src="assets/budget.js?v=20261225-budget4" defer></script>
+    <script src="assets/region-comparison.js?v=20261225-budget4" defer></script>
+    <script src="assets/market-maps.js?v=20261225-prices1" defer></script>
+    <script src="assets/app.js?v=20261225-budget4" defer></script>
+    <script src="assets/ui-layout.js?v=20261225-locations2" defer></script>
   </head>
   <body>
     <datalist id="settlement-names"></datalist>
@@ -47,7 +54,8 @@
         <button id="lookup-analyze-street" class="secondary" type="button">ניתוח הרחוב</button>
         <button id="lookup-map" class="secondary" type="button">הגושים במפה</button>
       </div>
-      <div id="address-lookup-results" class="address-lookup-results"></div>
+      <div id="address-spatial"></div>
+              <div id="address-lookup-results" class="address-lookup-results"></div>
     </details>
     <main class="app-shell">
       <nav class="tabs" aria-label="ניווט ראשי" role="tablist">
@@ -56,13 +64,22 @@
         <button class="tab" id="tab-city" data-tab="city" role="tab" aria-controls="panel-city" aria-selected="false">השוואת ערים</button>
         <button class="tab" id="tab-gush" data-tab="gush" role="tab" aria-controls="panel-gush" aria-selected="false">מגמות בגושים</button>
         <button class="tab" id="tab-map" data-tab="map" role="tab" aria-controls="panel-map" aria-selected="false">מפת גושים</button>
+        <button class="tab" id="tab-budget" data-tab="budget" role="tab" aria-controls="panel-budget" aria-selected="false">מה אפשר לקנות?</button>
         <button class="tab" id="tab-valuation" data-tab="valuation" role="tab" aria-controls="panel-valuation" aria-selected="false">הערכת שווי</button>
         <button class="tab tab-secondary" id="tab-metadata" data-tab="metadata" role="tab" aria-controls="panel-metadata" aria-selected="false">כיסוי הנתונים</button>
         <button class="tab tab-secondary" id="tab-downloads" data-tab="downloads" role="tab" aria-controls="panel-downloads" aria-selected="false">ייצוא</button>
-        <button class="tab tab-secondary" id="tab-about" data-tab="about" role="tab" aria-controls="panel-about" aria-selected="false">אודות</button>
+        <button class="tab tab-secondary" id="tab-about" data-tab="about" role="tab" aria-controls="panel-about" aria-selected="false">מדריך ואודות</button>
       </nav>
 
       <div class="view-toolbar"><div class="navigation-actions"><button id="navigation-back" class="secondary" type="button" disabled>חזרה</button><button id="navigation-home" class="secondary" type="button">מסך ראשי</button></div><button id="share-view" class="secondary" type="button">שיתוף בחירה</button><span id="share-view-state" role="status"></span></div>
+      <section class="quick-start" aria-labelledby="quick-heading">
+        <h2 id="quick-heading">מאיפה מתחילים?</h2>
+        <button type="button" data-start="lookup" disabled>מה נמכר בבניין שלי?</button>
+        <button type="button" data-start="budget">איפה אוכל לקנות בתקציב שלי?</button>
+        <button type="button" data-start="valuation">כמה שווה דירה?</button>
+        <button type="button" data-start="compare">איך משווים אזורים?</button>
+        <button type="button" data-start="about">איך קוראים את הנתונים?</button>
+      </section>
       <section class="workspace">
         <aside class="control-panel" id="analysis-filters" tabindex="-1" aria-label="פקדים">
           <div class="control-section step-section">
@@ -239,6 +256,7 @@
                 <button class="secondary" data-download="analysis" type="button">CSV</button>
               </div>
             </div>
+            <section id="budget-trend" class="budget-report" hidden tabindex="-1" aria-label="ניתוח תוצאות החיפוש"></section>
             <div id="analysis-insights" class="analysis-insights" aria-label="סיכום כל העסקאות המתאימות" hidden></div>
             <div class="analysis-view-toolbar">
               <label for="analysis-view-mode">מה תרצו לבדוק?
@@ -398,7 +416,8 @@
                 <p>אפשר לבחור גם <a href="#map">במפה</a>. לחצו על נקודה בגרף כדי לראות את פרטי המכירה ואת הדיווחים הקודמים.</p>
               </div>
             </div>
-            <div id="analysis-chart-summary" class="analysis-chart-summary" hidden></div>
+            <div id="analysis-spatial"></div>
+              <div id="analysis-chart-summary" class="analysis-chart-summary" hidden></div>
             <details id="analysis-insight-data" class="analysis-insight-data" hidden>
               <summary>הנתונים שמאחורי הגרף</summary>
               <div id="analysis-insight-table" class="table-wrap" tabindex="0" aria-label="נתוני הסיכום; אפשר לגלול אופקית"></div>
@@ -411,12 +430,233 @@
             <div id="analysis-table" class="table-wrap"></div>
           </section>
 
+          <section class="tab-panel" id="panel-budget" role="tabpanel" aria-labelledby="tab-budget" hidden>
+            <div class="panel-heading"><h2>מה אפשר לקנות בתקציב שלי?</h2></div>
+            <p id="budget-intro">הזינו תקציב ובחרו יישוב או שטח במפה. בלי בחירה נחפש בכל הארץ.</p>
+            <p class="budget-note" id="budget-coverage"></p>
+            <form id="budget-form" hidden>
+              <div class="budget-grid" id="budget-primary">
+                <label>תקציב מרבי (₪)<span class="budget-money"><button type="button" aria-label="הפחתת 50 אלף שקלים" data-add="-50000">−</button><input name="price_max" type="text" dir="ltr" inputmode="numeric" required value="2,500,000"><button type="button" aria-label="הוספת 50 אלף שקלים" data-add="50000">+</button></span></label>
+              </div>
+              <div class="budget-bar" id="budget-price-tools"><strong id="budget-price"></strong>
+                <button type="button" id="budget-draw" class="secondary">בחירה במפה</button>
+              </div>
+              <details id="budget-socio" class="ui-disclosure" hidden>
+                <summary>אשכול חברתי־כלכלי של אזור הנכס</summary>
+                <div class="budget-bar">
+                  <label>מאשכול<input type="number" min="1" max="10" name="cluster_min" placeholder="1"></label>
+                  <label>עד אשכול<input type="number" min="1" max="10" name="cluster_max" placeholder="10"></label>
+                  <button type="button" class="secondary" id="budget-high">אשכול 8 ומעלה</button>
+                  <button type="button" class="secondary" id="budget-ranked">דירוג כל האשכולות</button>
+                </div>
+                <p class="budget-note">10 הוא האשכול הגבוה ביותר. מדד הלמ״ס לשנת 2021 לפי גבולות 2011. השיוך לפי נקודת העסקה משוער ועשוי להיות שונה מהאזור במפת 2022. הפעלת המסנן משמיטה עסקאות ללא שיוך. השאירו את שני השדות ריקים לחיפוש ללא סינון.</p>
+              </details>
+              <details id="budget-more" class="ui-disclosure">
+                <summary>תקופה, מחיר מינימלי ומסנני נכס</summary>
+                <div class="budget-bar"><span>טווח מחיר מתוך התקציב</span>
+                <button type="button" data-ratio="0" class="secondary">ללא מינימום</button>
+                <button type="button" dir="ltr" data-ratio="0.9" class="secondary">90%–100%</button>
+                <button type="button" dir="ltr" data-ratio="0.8" class="secondary">80%–100%</button>
+                </div>
+                <div id="budget-ranges" class="budget-grid">
+                <label>מחיר מינימלי (₪)<input name="price_min" type="number" min="0" placeholder="ללא הגבלה"></label>
+                <label>תקופת העסקאות<select name="months"><option value="6">6 חודשים</option><option value="12" selected>שנה</option><option value="24">שנתיים</option><option value="36">3 שנים</option></select></label>
+                <label>מינימום עסקאות בטווח ליישוב<input name="minimum" type="number" min="1" max="10000" required value="5"></label>
+                </div>
+                <div id="budget-pickers" class="budget-grid"></div>
+              </details>
+              <details id="budget-geo" class="ui-disclosure">
+                <summary>מרחק, רדיוס, ציור שטח ומאפייני יישוב</summary>
+                <div class="budget-grid" id="budget-spatial" tabindex="-1">
+                  <label>יישוב מוצא או מיקוד המפה<input id="budget-origin" list="budget-origins" type="search" autocomplete="off" placeholder="חיפוש יישוב"></label>
+                  <datalist id="budget-origins"></datalist>
+                  <label>מרחק מרבי (ק״מ)<input name="radius_max" type="number" step="any" min="0.1" max="500" placeholder="ללא הגבלה"></label>
+                  <label>מרחק מזערי (ק״מ)<input name="radius_min" type="number" step="any" min="0" max="500" placeholder="0"></label>
+                  <button type="button" id="budget-locate" class="secondary">הצגה במפה</button>
+                </div>
+                <details id="budget-geo-explain"><summary>איך נמדד המרחק בין יישובים?</summary>
+                  <p id="budget-geo-info" class="budget-note"></p>
+                </details>
+                <details id="budget-select-map" class="ui-disclosure">
+                  <summary>בחירת שטח חיפוש במפה</summary>
+                  <div id="budget-map-modes" class="budget-bar" role="group" aria-label="אופן בחירת שטח" hidden>
+                    <button type="button" data-mode="areas" aria-pressed="true">אזורים סטטיסטיים</button>
+                    <button type="button" data-mode="pin" aria-pressed="false">רדיוס מנקודה או מכתובת</button>
+                    <button type="button" data-mode="polygon" aria-pressed="false">ציור מצולע</button>
+                  </div>
+                  <p class="budget-note" id="budget-area-help">התקרבו ולחצו על אזור להוספה או להסרה. אפשר לשלב אזורים מכמה יישובים. הגבולות מפושטים והשיוך לעיתים משוער לפי הגוש. שמות שכונות ורחובות נפוצים נועדו להתמצאות בלבד.</p>
+                  <div id="budget-pin-tools" hidden>
+                    <p class="budget-note">אפשר לבחור עד חמש נקודות, למשל ליד הבית והעבודה. הרדיוס הראשון נקבע ב״מרחק מרבי״ למעלה.</p>
+                    <div class="budget-bar">
+                      <label>רחוב ומספר בית ביישוב המוצא<input type="search" id="budget-address" placeholder="לדוגמה, דיזנגוף 50" maxlength="120" autocomplete="off"></label>
+                      <button type="button" class="secondary" id="budget-find-address">איתור כתובת</button>
+                    </div>
+                    <div class="budget-bar">
+                      <button type="button" class="secondary" id="budget-add-pin" aria-pressed="false">הוספת מוצא בלחיצה</button>
+                      <label>עסקאות בטווח של<select id="budget-join"><option value="any">לפחות נקודה אחת</option><option value="all">כל הנקודות יחד</option></select></label>
+                    </div>
+                    <div id="budget-origins-list" class="budget-bar"></div>
+                    <div id="budget-address-options" class="budget-bar" role="status"></div>
+                  </div>
+                  <div id="budget-shape-tools" hidden>
+                    <p class="budget-note">רק עסקאות עם מיקום במאגר ייכללו. המיקום עשוי להיות משוער.</p>
+                    <div class="budget-bar">
+                      <button type="button" id="budget-use-center" class="secondary">בחירת מרכז המפה</button>
+                      <button type="button" id="budget-undo" class="secondary">ביטול קודקוד אחרון</button>
+                      <button type="button" id="budget-finish">סגירת מצולע</button>
+                      <button type="button" id="budget-hole" class="secondary">ציור שטח להחרגה</button>
+                      <button type="button" id="budget-pop-hole" class="secondary">הסרת החרגה אחרונה</button>
+                      <button type="button" id="budget-clear-shape" class="secondary">ניקוי הסימון</button>
+                    </div>
+                  </div>
+                  <div id="budget-map-note" role="status"></div>
+                  <div id="budget-picker-map" class="budget-map" aria-label="מפת בחירת אזורים"></div>
+                  <label id="budget-precision" hidden><input type="checkbox" id="budget-strict-points"> רק התאמות לעסקה או לתת־חלקה, ללא התאמה לחלקה בלבד</label>
+                  <label id="budget-visible-label">בחירה מרשימת האזורים הנראים במפה<select id="budget-visible"></select></label>
+                </details>
+                <div class="budget-bar" id="budget-area-actions" hidden>
+                  <input id="budget-area-name" aria-label="שם לשטח (רשות)" placeholder="שם לשטח (רשות)" maxlength="50">
+                  <button type="button" class="secondary" id="budget-save-area">שמירת השטח להשוואה</button>
+                  <span id="budget-area-message" role="status"></span>
+                  <span class="budget-note">אפשר להשוות בין 2–4 שטחים שמורים.</span>
+                </div>
+                <div id="budget-selected-areas" class="budget-bar"></div>
+                <div id="budget-localities" class="budget-grid"></div>
+                <button type="button" id="budget-clear-geo" class="secondary">ניקוי מסנני מרחק, אזורים ומאפייני יישוב</button>
+              </details>
+              <details class="ui-disclosure" id="budget-sales-options">
+                <summary>מכירות חלקיות ומחירים מתוקנים</summary>
+                <p class="budget-note" id="budget-sales-default">כברירת מחדל החיפוש כולל מכירות מלאות בלבד וללא מחירים מתוקנים.</p>
+                <label class="partial-sales-option" hidden><input id="budget-include-partial" name="include_partial" type="checkbox" autocomplete="off">לכלול גם מכירות חלקיות לפי השווי המחושב לנכס שלם</label>
+                <label class="partial-sales-option" hidden><input id="budget-include-corrected" name="include_corrected" type="checkbox" autocomplete="off">לכלול עסקאות עם מחיר מתוקן</label>
+                <details id="budget-rules">
+                  <summary>איך מסננים עסקאות?</summary>
+                  <p id="budget-method"></p>
+                  <p>לאחר סינון חריגים סטטיסטיים, בדיקת המחיר והשטח משאירה עסקאות מעל 100,000 ₪ עם שטח סביר ומחיר של 2,000–250,000 ₪ למ״ר. אפשר לבחור ״ללא בדיקת מחיר ושטח״ ולראות את הסיבות לסימון. הבדיקה אינה מבטיחה שהעסקה משקפת מחיר שוק.</p>
+                  <p>שנת בנייה עד עשר שנים אחרי המכירה מוצגת כשנה עתידית לפי הדיווח. חציון הגיל וטווח הגילים המספרי כוללים רק גיל ידוע מאפס ומעלה. סינון לפי מאפיין משמיט עסקאות שבהן הוא חסר.</p>
+                </details>
+              </details>
+              <p id="budget-validation" role="alert" hidden></p>
+              <div id="budget-chips" class="budget-bar" aria-label="מסננים פעילים"></div>
+              <div class="budget-bar budget-submit">
+                <button type="submit">חיפוש עסקאות</button><button type="reset" class="secondary">איפוס</button>
+                <span id="budget-scope"></span>
+              </div>
+            </form>
+            <div class="budget-bar" id="budget-library" hidden>
+              <button type="button" id="budget-save" class="secondary">שמירת חיפוש</button>
+              <button type="button" id="budget-share" class="secondary">העתקת קישור לחיפוש</button>
+              <button type="button" id="budget-saved" aria-controls="budget-bookmarks" class="secondary" aria-expanded="false">חיפושים ומועדפים</button>
+              <span id="budget-message" role="status"></span>
+            </div>
+            <section id="budget-bookmarks" hidden></section>
+            <div id="budget-state" class="state" role="status" tabindex="-1"></div>
+            <div id="budget-results" hidden>
+              <div id="budget-cards"></div>
+              <div class="budget-bar" id="budget-next" role="group" aria-label="פעולות על תוצאות החיפוש">
+                <button type="button" class="secondary" id="budget-restore" hidden>חזרה לחיפוש המקורי</button>
+                <button type="button" id="budget-open-city" hidden></button>
+                <button type="button" class="secondary" id="budget-flex">מה יקרה אם אתגמש?</button>
+                <button type="button" class="secondary" id="budget-analyze">מגמות לפי רבעון</button>
+                <button type="button" class="secondary" id="budget-to-zones">דירוג אזורים</button>
+                <button type="button" class="secondary" id="budget-edit">עריכת החיפוש</button>
+              </div>
+              <div class="budget-bar" id="budget-result-options">
+                <div id="budget-layout" class="budget-segments" role="group" aria-label="פריסת תוצאות">
+                  <button data-layout="split">מפה וטבלה</button><button data-layout="map">מפה</button><button id="budget-go-table" data-layout="table">טבלה</button>
+                </div>
+                <label><input id="budget-others" type="checkbox"><span></span></label>
+              </div>
+
+              <div id="budget-workspace">
+              <details id="budget-result-map" class="ui-disclosure" open>
+                <summary>מפת התוצאות</summary>
+                <div id="budget-map-actions" class="budget-bar">
+                  <label>תווית לעסקה<select id="budget-label"><option value="">סיכה</option><option value="price">מחיר</option><option value="sqm">מחיר למ״ר</option><option value="area">שטח</option><option value="rooms">חדרים</option><option value="year">שנה</option></select></label>
+                  <button type="button" id="budget-viewport">חיפוש בשטח המוצג</button>
+                  <button type="button" id="budget-expand" class="secondary">מסך מלא</button>
+                </div>
+                <div class="budget-bar">
+                  <div id="budget-layers" role="group" aria-label="תצוגת המפה">
+                    <button type="button" id="budget-sales-layer" aria-pressed="true">עסקאות</button>
+                    <button type="button" id="budget-summary-layer" aria-pressed="false">השוואת יישובים</button>
+                  </div>
+                  <label hidden>מדד לצביעה במפה<select id="budget-map-metric">
+                    <option value="share">שיעור העסקאות בטווח (%)</option>
+                    <option value="count">מספר עסקאות בטווח</option>
+                    <option value="price">מחיר חציוני (₪)</option>
+                    <option value="sqm">מחיר חציוני למ״ר (₪)</option>
+                    <option value="area">שטח חציוני (מ״ר)</option>
+                    <option value="rooms">מספר חדרים חציוני</option>
+                    <option value="age">גיל בניין חציוני</option>
+                  </select></label>
+                  <button type="button" class="secondary" id="budget-fit">הצגת כל התוצאות</button>
+                </div>
+                <p id="budget-legend" class="budget-note" role="status"></p>
+                <div id="budget-cluster-info" class="budget-bar" hidden></div>
+                <div id="budget-results-map" class="budget-map" aria-label="מפת תוצאות החיפוש"></div>
+              </details>
+              <div id="budget-side">
+                <div class="budget-segments" id="budget-list-mode"><button data-list="cities">יישובים</button><button data-list="deals">עסקאות במפה</button></div>
+                <div id="budget-visible-deals" hidden></div>
+                <div id="budget-city-list">
+              <div id="budget-tools">
+                <div class="budget-bar">
+                  <label>תצוגת תוצאות<select id="budget-mode">
+                    <option value="summary">השוואת יישובים</option>
+                    <option value="targets">כמה כסף צריך?</option>
+                    <option value="rooms">השוואה לפי חדרים</option>
+                  </select></label>
+                  <label hidden>כיסוי מבוקש<select id="budget-target">
+                    <option>10%</option><option selected>25%</option><option>50%</option><option>75%</option>
+                  </select></label>
+                  <label hidden>מדד לפי חדרים<select id="budget-metric">
+                    <option value="area">שטח חציוני (מ״ר)</option><option value="price">מחיר חציוני (₪)</option>
+                    <option value="sqm">חציון מחיר למ״ר (₪)</option><option value="age">גיל חציוני (שנים)</option>
+                    <option value="count">מספר עסקאות</option><option value="share">שיעור בטווח (%)</option>
+                    <option value="target">תקציב לכיסוי 25% (₪)</option>
+                  </select></label>
+                  <label hidden>מינימום עסקאות לתא<input id="budget-cell-min" type="number" value="5" min="1" max="10000" required></label>
+                  <button id="budget-export" class="secondary">ייצוא ל־Excel</button>
+                </div>
+                <div class="budget-bar">
+                  <label hidden><input id="budget-hide-small" type="checkbox">הסתרת ערכים במדגם קטן</label>
+                  <label hidden><input id="budget-shade" type="checkbox" checked>הדגשה לפי ערך</label>
+                </div>
+                <p id="budget-hint" class="budget-note"></p>
+              </div>
+              <p class="helper-text">כתובות וקומות משוערות נכללות בחיפוש ומסומנות בפירוט העסקאות. לחצו על שם יישוב בטבלה כדי לעיין בהן.</p>
+              <div id="budget-table" class="table-wrap" aria-label="השוואת יישובים, אפשר לגלול לצדדים" tabindex="0"></div>
+                </div>
+              </div>
+              </div>
+              <section id="budget-zones" class="budget-report" tabindex="-1" hidden>
+                <div class="budget-bar"><h3>איפה נמצאו עסקאות בתקציב?</h3>
+                  <label>מיון אזורים<select id="budget-zone-sort"><option value="cluster">אשכול גבוה תחילה</option><option value="count">הכי הרבה עסקאות</option><option value="price">מחיר חציוני נמוך</option><option value="area">שטח חציוני גדול</option></select></label>
+                  <label><input type="checkbox" id="budget-zone-small"> הצגת אזורים עם פחות מ־5 עסקאות △</label>
+                  <button type="button" class="secondary" id="budget-zone-export">ייצוא אזורים</button>
+                </div>
+                <p class="budget-note" role="status"></p>
+                <div class="table-wrap" tabindex="0" aria-label="דירוג אזורים סטטיסטיים לפי עסקאות בתקציב"></div>
+                <div class="budget-bar"><button class="secondary" id="budget-zone-prev">הקודם</button><span></span><button class="secondary" id="budget-zone-next">הבא</button></div>
+              </section>
+              <details class="ui-disclosure" id="budget-distribution"><summary>מחירים, תקופות ושטח לפי חדרים</summary><div></div></details>
+              <div id="budget-scenarios" tabindex="-1"></div>
+              <details id="budget-audit" class="ui-disclosure" hidden>
+                <summary></summary>
+                <div></div>
+              </details>
+              <section id="budget-detail" hidden tabindex="-1"></section>
+            </div>
+          </section>
+
           <section class="tab-panel" id="panel-valuation" role="tabpanel" aria-labelledby="tab-valuation" hidden>
             <div class="panel-heading">
               <div>
                 <h2>הערכת שווי לפי מכירות דומות</h2>
               </div>
             </div>
+            <div id="budget-return" class="budget-bar" hidden><button type="button" class="secondary">חזרה לתוצאות החיפוש</button><span></span></div>
             <div class="valuation-form" role="search" aria-label="פרטי הנכס להערכה">
               <label class="valuation-city-field">יישוב<span class="valuation-city-picker"><select id="valuation-city" autocomplete="off"></select></span></label>
               <label class="valuation-wide">רחוב ומספר בית<input type="search" id="valuation-address" placeholder="לדוגמה: בויאר 12" maxlength="160" autocomplete="off"></label>
@@ -424,6 +664,7 @@
               <label>חדרים<input id="valuation-rooms" type="number" min="1" max="12" step="0.5" inputmode="decimal" placeholder="רשות" autocomplete="off"></label>
               <label>קומה<input id="valuation-floor" type="number" min="-2" max="100" step="1" inputmode="numeric" placeholder="רשות" autocomplete="off"></label>
               <label>שנת בנייה<input id="valuation-build-year" type="number" min="1900" max="2035" step="1" inputmode="numeric" placeholder="רשות" autocomplete="off"></label>
+              <label>מחיר מבוקש (₪)<input id="valuation-asking" type="number" min="1" max="10000000000" inputmode="numeric" placeholder="רשות · להשוואה" autocomplete="off"></label>
               <label>סוג הנכס<select id="valuation-kind" autocomplete="off">
                 <option value="apartment">דירה</option>
                 <option value="garden">דירת גן</option>
@@ -452,16 +693,18 @@
             <div id="valuation-state" class="state" aria-live="polite"></div>
             <div id="valuation-result" hidden>
               <div id="valuation-summary" class="valuation-summary" aria-live="polite"></div>
+              <section id="valuation-comparison" class="budget-report" aria-live="polite" hidden></section>
               <details class="valuation-options">
                 <summary>איך חושב האומדן?</summary>
                 <p>החישוב מכפיל את שטח הדירה במחיר החציוני המשוקלל למ״ר. המשקל תלוי בקרבה, בגודל ובזמן שחלף. קומה ושנת בנייה משפיעות אם הוזנו.</p>
-                <p>כשיש מספיק נתונים, המחירים מותאמים לשינוי במחיר למ״ר ביישוב עד לתאריך המוצג. שיוך כתובת לפי מזהה נכס עשוי להיות חלקי.</p>
+                <p>כשיש מספיק נתונים, המחירים מותאמים לשינוי במחיר למ״ר ביישוב עד לתאריך המוצג. גם כתובות וקומות משוערות עשויות להשפיע על בחירת העסקאות ועל המשקל שלהן.</p>
                 <p>ברירת המחדל היא מכירות מלאות בלבד. אם כוללים מכירות חלקיות, מחלקים את סכום העסקה בחלק שנמכר לפני חישוב המחיר למ״ר וההתאמה לזמן. השווי המחושב מבוסס על יחס ישר, והמחיר בפועל של נכס שלם עשוי להיות שונה. אם בחרתם לכלול מחירים מתוקנים, במכירה חלקית שתוקנה משתמשים בסכום המדווח ללא חלוקה ובמכירה מלאה שתוקנה משתמשים בסכום המוצהר.</p>
                 <p id="valuation-range"></p>
               </details>
               <h3 class="valuation-table-title">מכירות להשוואה</h3>
-              <p class="helper-text">לחצו על כתובת לפרטי העסקה. הסירו סימון כדי להוציא עסקה מהחישוב. חריגות אינן מסומנות מראש.</p>
+              <p class="helper-text">ערכים משוערים מסומנים ליד הכתובת או הקומה. לחצו על כתובת לפרטי העסקה. הסירו סימון כדי להוציא עסקה מהחישוב. חריגות אינן מסומנות מראש.</p>
               <div id="valuation-notes" class="valuation-notes"></div>
+              <div id="valuation-spatial"></div>
               <div id="valuation-table" class="table-wrap" tabindex="0" aria-label="מכירות להשוואה">
                 <table>
                   <thead><tr>
@@ -486,9 +729,21 @@
               </div>
             </div>
             <section class="map-toolbar" aria-label="פקדי מפה">
-              <label>צבע לפי<select id="map-color-mode" autocomplete="off"><option value="selection">בחירה</option><option value="deals">מספר עסקאות</option></select></label>
+              <label>צבע לפי<select id="map-color-mode" autocomplete="off"><option value="selection">בחירה</option><option value="deals">מספר עסקאות</option>
+                <option value="price">מחיר חציוני (₪)</option><option value="sqm">חציון למ״ר (₪)</option>
+                <option value="area">שטח חציוני (מ״ר)</option><option value="age">גיל חציוני</option>
+                <option value="share">שיעור בתקציב (%)</option><option value="change">שינוי בחציון למ״ר (%)</option>
+                <option value="new">גיל 0–2 מבין בעלי גיל ידוע (%)</option><option value="coverage">כיסוי נתוני שטח (%)</option>
+              </select></label>
               <label class="checkbox-field"><input id="map-show-labels" type="checkbox"> תוויות</label>
             </section>
+            <div class="market-tools" id="gush-market-tools">
+              <label>תקופה<select id="block-months"><option value="12">שנה</option><option value="24">שנתיים</option><option value="36" selected>שלוש שנים</option></select></label>
+              <label>תקציב (₪)<input type="number" min="1" max="10000000000" value="2500000" id="block-ceiling"></label>
+              <label><input type="checkbox" id="block-pins"> עסקאות בתקציב</label>
+              <button type="button" class="secondary" id="block-apply">עדכון מדדים ועסקאות</button>
+            </div>
+            <p id="block-note" role="status"></p>
             <div id="map-state" class="state"></div>
             <div id="map-counts" class="metrics"></div>
             <div id="gush-map-chart" class="chart map-chart" data-empty-label="בחרו יישוב ועדכנו את המפה"></div>
@@ -521,8 +776,8 @@
           <section class="tab-panel" id="panel-about" role="tabpanel" aria-labelledby="tab-about">
             <div class="panel-heading">
               <div>
-                <h2>אודות האתר</h2>
-                <p>איך האתר נולד, מאיפה מגיעים הנתונים ומה התחדש בהם.</p>
+                <h2>מדריך לשימוש באתר</h2>
+                <p>בחרו שאלה במסך הראשי או עברו ישירות ללשונית המתאימה. ״מסך ראשי״ מחזיר לניתוח העסקאות. אפשר לשתף את הבחירה בקישור דרך ״שיתוף בחירה״, ובחיפוש לפי תקציב דרך ״העתקת קישור לחיפוש״.</p>
               </div>
             </div>
             <article class="about-panel rtl-text" lang="he" dir="rtl">
@@ -611,12 +866,27 @@
                 <h3>המסכים באתר — מה רואים ובמה הם עוזרים?</h3>
                 <div class="about-workflows">
                   <div><h4><a href="#analysis">חיפוש וניתוח עסקאות</a></h4><p>לחיפוש כתובת ולבדיקת עסקאות בודדות. בגרף כל נקודה היא עסקה. לחיצה עליה פותחת את פרטי העסקה ואת העסקאות הנוספות שנמצאו לאותו מזהה, ועוזרת להבין את פערי המחירים בתוך האזור.</p></div>
-                  <div><h4><a href="#compare">השוואת אזורים</a></h4><p>כל סדרה מסכמת את העסקאות ברחוב או בגוש לפי שנה. ברירת המחדל היא חציון המחיר, ואפשר לבחור גם מדדים אחרים. מתאים להשוואת מחירים טיפוסיים בין אזורים ולמעקב אחר מגמות.</p></div>
+                  <div><h4><a href="#budget">מה אפשר לקנות?</a></h4><p>הזינו תקציב ובחרו יישוב או שטח במפה. התוצאות הן מכירות מהעבר. לחצו על ״טבלה״ ואז על שם היישוב לפירוט העסקאות. כשיש תוצאות ביישוב אחד, אפשר לפתוח את העסקאות ישירות מהסיכום. בנייד כל עסקה מוצגת בכרטיס. בחרו ״הערכת שווי״ בפרטי העסקה כדי לבדוק דירה דומה ולהשוות למחיר מבוקש.</p></div>
+                  <div><h4><a href="#valuation">הערכת שווי</a></h4><p>הזינו יישוב, כתובת ושטח. בדקו אילו דירות דומות השתתפו באומדן ואיך הסרת עסקה משנה אותו.</p></div>
+                  <div><h4><a href="#compare">השוואת אזורים</a></h4><p>חפשו גוש לפי מספר או לפי רחוב ובחרו לפחות שני גושים להשוואה. כל סדרה מסכמת עסקאות בגוש לפי שנה. ברירת המחדל היא חציון המחיר, ואפשר לבחור גם מדדים אחרים. מתאים להשוואת מחירים טיפוסיים בין אזורים ולמעקב אחר מגמות.</p></div>
                   <div><h4><a href="#city">השוואת ערים</a></h4><p>כל סדרה מסכמת עסקאות בעיר לפי שנה; ברירת המחדל היא חציון המחיר למ״ר. אפשר להציג ערכים מוחלטים או שינוי ביחס לשנת בסיס משותפת. כדאי להשוות תקופות ומאפייני נכסים דומים, ולבדוק שיש מספיק עסקאות בכל שנה.</p></div>
                   <div><h4><a href="#gush">מגמות מחירים לפי גוש</a></h4><p>מציג גושים לפי שינוי המחירים בין שנות קצה משותפות, לפי מספר העסקאות שבהן יש ערך תקין למדד הנבחר. מאפשר לבחור גושים עם עלייה גבוהה, נמוכה או קרובה לאמצע. שינוי בחציון של קבוצת עסקאות אינו תשואה של דירה מסוימת.</p></div>
                   <div><h4><a href="#map">מפת גושים</a></h4><p>מציגה גבולות גושים על מפת רחובות. אפשר לבחור גושים בלחיצה ולהמשיך עם אותה בחירה לניתוח עסקאות או להשוואת אזורים. המפה אינה מציגה מיקום מדויק של דירות; גוש ללא גבול זמין יכול עדיין לכלול עסקאות.</p></div>
                   <div><h4><a href="#downloads">ייצוא נתונים</a></h4><p>להורדת עסקאות או סיכומים לפי מסנני המסך שבחרתם.</p></div>
                 </div>
+              </section>
+
+              <section class="about-section">
+                <h3>איך מצמצמים חיפוש לפי תקציב?</h3>
+                <details>
+                  <summary>בחירת שטח ושימוש חוזר בו</summary>
+                  <p>ב״בחירה במפה״ אפשר לצייר מצולע ולגרור את הקודקודים, להחריג שטח או לקבוע רדיוס סביב עד חמש נקודות. בכמה נקודות בחרו אם די בקרבה לאחת מהן או שנדרשת קרבה לכולן. ״שמירת השטח להשוואה״ מאפשרת לנסות באותו שטח תקציבים שונים. פתחו ״שמורים והשוואה״ מתחת לטופס, סמנו שניים עד ארבעה שטחים ולחצו על ״השוואת אזורים״.</p>
+                </details>
+                <details>
+                  <summary>אשכולות, שינוי תנאי אחד ומגמות</summary>
+                  <p>ב״אשכול חברתי־כלכלי של אזור הנכס״ בחרו טווח או ״דירוג כל האשכולות״. הדירוג מתייחס לאזור סביב נקודת העסקה לפי מדד הלמ״ס לשנת 2021 וגבולות 2011. עסקאות ללא שיוך לא ייכללו בסינון הזה. ליד הדירוג מופיעה ספירת החוסרים.</p>
+                  <p>בחרו ״מה יקרה אם אתגמש?״ כדי לבדוק שינוי בתנאי אחד ולחזור לחיפוש המקורי. ב״מגמות לפי רבעון״ תראו את העסקאות ביישובים המוצגים, כולל עסקאות בלי נקודה במפה. הרחבה ל־36 חודשים מחשבת מחדש את התוצאות לתקופה זו ושומרת את החיפוש המקורי.</p>
+                </details>
               </section>
 
               <section class="about-section">
@@ -671,10 +941,33 @@
                 <button class="secondary" data-download="compare-raw" type="button">CSV גולמי</button>
               </div>
             </div>
+            <details id="region-compare" class="ui-disclosure">
+              <summary>השוואת מצולעים, רדיוסים ואזורים שמורים</summary>
+              <p>בחרו שניים עד ארבעה אזורים. כל אזור מחושב בנפרד, גם בחפיפות. כאן חלים המסננים הבאים בלבד, ללא סף יישובי.</p>
+              <div id="region-choices" class="market-tools"></div>
+              <button type="button" class="secondary" id="region-draw">ציור ושמירת אזור נוסף</button>
+              <div class="market-tools">
+                <label>עד מחיר (₪)<input id="region-budget" type="number" min="1" max="10000000000" value="3000000"></label>
+                <label>מינימום חדרים<input id="region-rooms" type="number" min="0.5" step="0.5" max="19.5"></label>
+                <label>שטח מזערי במ״ר<input id="region-area" type="number" min="0"></label>
+                <label>תקופה<select id="region-months"><option value="12">שנה</option><option value="24">שנתיים</option><option value="36" selected>3 שנים</option></select></label>
+                <label><input type="checkbox" id="region-partial"> כולל מכירות חלקיות לפי שווי מחושב לנכס שלם</label>
+              <label class="partial-sales-option"><input id="region-include-corrected" type="checkbox" autocomplete="off">לכלול עסקאות עם מחיר מתוקן</label>
+                <button type="button" id="region-run">השוואת שטחים</button>
+              </div>
+              <div role="status" id="region-status"></div>
+              <div id="region-output" hidden>
+                <div class="table-wrap" id="region-summary"></div>
+                <div class="market-map" id="region-map"></div>
+                <label>מדד רבעוני<select id="region-metric"><option value="sqm">חציון למ״ר (₪)</option><option value="price">מחיר חציוני (₪)</option><option value="count">עסקאות בטווח</option><option value="area">שטח חציוני (מ״ר)</option></select></label>
+                <div id="region-chart"></div>
+              </div>
+            </details>
             <section class="compare-area-panel" aria-label="בחירת אזורים להשוואה">
               <div class="workflow-filter-heading">
                 <div>
                   <h3>בחירת אזורים</h3>
+                  <p>בחרו גושים לפי מספר או חפשו רחוב כדי למצוא את הגוש שלו. ההשוואה כוללת את כל הרחובות בגוש.</p>
                 </div>
               </div>
               <div class="compare-area-grid">
@@ -700,7 +993,7 @@
               <div class="workflow-filter-heading">
                 <div>
                   <h3>מסננים נוספים</h3>
-                  <p>סננו את העסקאות שנכנסות לכל גוש לפני האגרגציה.</p>
+                  <p>בחרו אילו עסקאות ייכללו בחישוב השנתי של כל גוש.</p>
                 </div>
                 <div class="workflow-filter-actions">
                   <label><input id="auto-update-compare" type="checkbox" checked> עדכון אוטומטי</label>
@@ -831,7 +1124,8 @@
             <div class="actions compare-requires-selection compare-table-actions">
               <button id="load-compare-raw" class="secondary" type="button">טעינת תצוגה מקדימה של עסקאות גולמיות</button>
             </div>
-            <div id="compare-raw-table" class="table-wrap compare-raw-table"></div>
+            <div id="compare-spatial"></div>
+              <div id="compare-raw-table" class="table-wrap compare-raw-table"></div>
             <div id="compare-table" class="table-wrap"></div>
             </div>
           </section>
@@ -1025,7 +1319,8 @@
                 </section>
                 <div id="city-insights" class="city-insights"></div>
                 <div id="city-counts" class="metrics"></div>
-                <div id="city-table" class="table-wrap"></div>
+                <div id="city-spatial"></div>
+              <div id="city-table" class="table-wrap"></div>
               </section>
             </div>
           </section>
@@ -1181,7 +1476,8 @@
               </div>
             </div>
             <div id="gush-counts" class="metrics"></div>
-            <div id="gush-table" class="table-wrap"></div>
+            <div id="gush-spatial"></div>
+              <div id="gush-table" class="table-wrap"></div>
               </section>
             </div>
           </section>

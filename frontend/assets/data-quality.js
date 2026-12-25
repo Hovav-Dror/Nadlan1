@@ -7,6 +7,34 @@
     });
   }
 
+  // All labels are constants. Row values are escaped by their own renderer.
+  function label(row, key) {
+    if (key === "FULLADRESS") key = "address";
+    if (key === "address" && row.address_status === "estimated") return "כתובת משוערת";
+    if (key === "floor" && row.floor_status === "estimated") return "קומה משוערת";
+    return "";
+  }
+
+  function badge(row, key) {
+    var text = label(row, key);
+    return text ? ' <span class="estimate-badge">' + text + '</span>' : "";
+  }
+
+  function explain(row) {
+    var address = {estimated:"כתובת משוערת", transaction:"כתובת לפי עסקה תואמת",
+      street_only:"רחוב בלבד, מספר הבית חסר", missing:"כתובת חסרה"}[row.address_status];
+    var floor = {estimated:"קומה משוערת", transaction:"קומה לפי עסקה תואמת", missing:"קומה חסרה"}[row.floor_status];
+    var basis = {nadlan_parcel:"לפי חלקה בנדל״ן לעם", nadlan_street_house:"מספר הבית לפי הרחוב ועסקאות בחלקה",
+      property_reference:"לפי מזהה הנכס", govmap_property:"לפי מזהה הנכס ב־GovMap", govmap_building:"לפי הבניין ב־GovMap",
+      archive_address:"מהארכיון", govmap_transaction:"מ־GovMap", govmap_parcel_deal:"לפי חלקה ב־GovMap"}[row.location_basis];
+    if (row.address_status === "transaction" && row.location_basis === "property_reference") basis = "";
+    if (basis && ["estimated","transaction"].includes(row.address_status)) address += " (" + basis + ")";
+    if (row.floor_text) floor += " (תיאור בלבד)";
+    return [address, floor].filter(Boolean).join(" · ");
+  }
+
+  root.NadlanLocation = {badge: badge, label: label, explain: explain};
+
   function count(value) {
     if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) return "לא ידוע";
     return Number(value).toLocaleString("he-IL");

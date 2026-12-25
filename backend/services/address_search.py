@@ -19,6 +19,16 @@ def address_tokens(query):
     return [token for token in normalize_address(query).split() if token not in {'רחוב', 'רח', 'מספר'}]
 
 
+# Interior Ministry register, January 2024. Keep the spelling in each report.
+# https://www.mevaker.gov.il/ombudsman/stories/2024-03-10
+STREET_RENAMES = {'בית שמש': ('העונות', 'רועי קליין')}
+
+
+def street_variants(city, street):
+    names = STREET_RENAMES.get(city, ())
+    return names if street in names else (street,)
+
+
 def _spelling_groups():
     result = {}
     for city, aliases in STREET_ALIASES.items():
@@ -39,6 +49,10 @@ def _search_replacements(city, words):
             for other, target in group.items():
                 if any(word in target and word not in source for word in words):
                     replacements[name].append(other)
+    names = STREET_RENAMES.get(city)
+    if names and any(set(address_tokens(name)) <= words for name in names):
+        for name, other in (names, names[::-1]):
+            replacements[name].append(other)
     return replacements
 
 

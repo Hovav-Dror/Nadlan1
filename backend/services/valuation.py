@@ -37,13 +37,19 @@ class ValuationError(CalculationServiceError):
     pass
 
 
-ADDRESS_COLUMNS = ("FULLADRESS", "area", "rooms", "floor", "date", "apt type")
+ADDRESS_COLUMNS = ("FULLADRESS", "area", "rooms", "floor", "date", "apt type", "address_status")
 DEAL_COLUMNS = ADDRESS_COLUMNS + ("price_millions", "street", "build_year", "building age",
-                                  "source_id", "GUSH", "Gush", "stat_area")
+                                  "source_id", "GUSH", "Gush", "stat_area",
+                                  "floor_status", "floor_text")
 
 
 def build_valuation_response(data_store: Any, payload: Mapping[str, Any]) -> dict:
     subject = _subject(payload)
+    raw_asking = payload.get("asking_price")
+    asking = _num(raw_asking)
+    if raw_asking not in (None, "") and (isinstance(raw_asking, bool) or asking is None or
+                                         not 1 <= asking <= 1e10 or not asking.is_integer()):
+        raise ValuationError("יש להזין מחיר מבוקש חיובי בשקלים שלמים.")
     options = _options(payload)
     columns = DEAL_COLUMNS + ("sale_portion", "deal_amount", "declared_amount")
     frame = (data_store.city_columns(subject["city"], columns)
@@ -57,6 +63,10 @@ def build_valuation_response(data_store: Any, payload: Mapping[str, Any]) -> dic
     place = {"matched": "building", "building": str(building["FULLADRESS"].iloc[0]),
              "street": _mode(building["street"]), "gush": _num(_mode(building["Gush"])),
              "stat_area": _num(_mode(building["stat_area"])) if "stat_area" in building else None}
+    if "GUSH" in building:
+        # Only identify a subject marker if all known building keys agree.
+        keys = building.GUSH.dropna().astype(str).unique()
+        place["map_keys"] = list(keys) if len(keys) <= 500 else []
     deals = _usable_deals(frame, include_partial=options["include_partial"], include_corrected=options["include_corrected"])
     del frame, building
     if deals.empty:
@@ -108,6 +118,7 @@ def build_valuation_response(data_store: Any, payload: Mapping[str, Any]) -> dic
 
     return {
         "subject": {**subject, **place},
+        "asking": _asking(kept, asking, subject["area"]) if asking else None,
         "data_through": latest.strftime("%Y-%m-%d"),
         "estimate": _estimate(kept["_adjusted"], kept["_weight"], subject["area"]),
         "tiers": [{"level": int(i), "label": TIERS[int(i)][1], "count": int(n)}
@@ -118,6 +129,21 @@ def build_valuation_response(data_store: Any, payload: Mapping[str, Any]) -> dic
         "corrected_count": int(kept["price_corrected"].sum()),
         "warnings": [] if index is not None else ["אין די נתונים להתאמה לפי זמן. המחירים מוצגים בערכי מועד המכירה."],
     }
+
+
+def _asking(kept, asking, area):
+    """Equal-weight empirical CDF, with ties counted at the asking price."""
+    unit = asking / area
+    prices = kept["_adjusted"].to_numpy(dtype=float)
+    bands = np.searchsorted([.8, .95, 1.05, 1.2], prices / unit, side="right")
+    nearby = []
+    for tier in (0, 1):
+        values = kept.loc[kept["_tier"].eq(tier), "_adjusted"]
+        if len(values):
+            nearby.append(dict(tier=tier, count=len(values), median=round(values.median())))
+    return dict(price=int(asking), sqm=round(unit), percentile=round(100 * float((prices <= unit).mean()), 1),
+                median=round(float(np.median(prices))), distribution=np.bincount(bands, minlength=5).tolist(),
+                nearby=nearby)
 
 
 def _building_rows(frame: pd.DataFrame, address: str) -> pd.DataFrame:
@@ -149,6 +175,7 @@ def build_address_options(data_store: Any, payload: Mapping[str, Any]) -> dict:
     if rows.empty:
         return {"building": None, "options": [], "deals": 0}
     building = str(rows["FULLADRESS"].iloc[0])
+    has_estimates = "address_status" in rows and bool(rows.address_status.eq("estimated").any())
     rows["area"] = pd.to_numeric(rows["area"], errors="coerce")
     rows["rooms"] = pd.to_numeric(rows["rooms"], errors="coerce").where(lambda r: r.between(0.5, 19))
     rows = rows.loc[plausible_area(rows["area"], rows["rooms"])]
@@ -184,7 +211,7 @@ def build_address_options(data_store: Any, payload: Mapping[str, Any]) -> dict:
             "last_date": pd.to_datetime(group["date"], errors="coerce").max().strftime("%Y-%m-%d"),
         })
     options.sort(key=lambda option: (option["deals"], option["last_date"]), reverse=True)
-    return {"building": building, "options": options[:4], "deals": int(len(rows))}
+    return {"building": building, "has_estimates": has_estimates, "options": options[:4], "deals": int(len(rows))}
 
 
 def _subject(payload: Mapping[str, Any]) -> dict:
@@ -346,6 +373,9 @@ def _comp_row(row: pd.Series) -> dict:
         "included": bool(row["_included"]),
         "date": row["_date"].strftime("%Y-%m-%d"),
         "address": _text(row.get("FULLADRESS")) or _text(row.get("street")),
+        "address_status": _text(row.get("address_status")) or None,
+        "floor_status": _text(row.get("floor_status")) or None,
+        "floor_text": _text(row.get("floor_text")) or None,
         "gush": _text(row.get("GUSH")),
         "area": _num(row.get("area")),
         "rooms": _num(row.get("rooms")),

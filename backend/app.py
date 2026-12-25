@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -12,6 +13,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .config import Config
+from .services import budget, budget_points, history_points
 from .services.address_lookup import lookup_address
 from .services.analysis_deals import AnalysisDealsError, build_analysis_deals_response
 from .services.calculations import CalculationServiceError
@@ -129,6 +131,66 @@ def register_routes(app: Flask) -> None:
         except (DataStoreError, CalculationServiceError) as exc:
             return _error_response(exc.public_message, started, status_code=400)
         return jsonify(_api_response(data=data, meta={"status":"ok"}, warnings=data["warnings"], started=started))
+
+    @app.get("/api/budget")
+    def budget_catalog():
+        return jsonify(data=budget.catalog(_data_store()))
+
+    @app.get("/api/budget/areas")
+    @app.get("/api/budget/labels")
+    def budget_areas():
+        # Already compressed offline. Stream the file without decoding the polygons.
+        asset = budget_points.LABELS if request.path.endswith('/labels') else budget.AREAS
+        response = send_from_directory(asset.parent, asset.name,
+                                       mimetype="application/json")
+        response.headers["Content-Encoding"] = "gzip"
+        return response
+
+    @app.post("/api/budget/addresses")
+    def budget_addresses():
+        return jsonify(data=budget_points.addresses(budget.catalog(_data_store()), request.get_json(silent=True)))
+
+    @app.post("/api/history-points")
+    def map_historical_sample():
+        body = request.get_json(silent=True)
+        return jsonify(data=history_points.resolve(body.get("keys") if isinstance(body, dict) else None))
+
+    @app.post("/api/budget")
+    def budget_search():
+        data = budget.search(_data_store(), request.get_json(silent=True))
+        if 'others' not in data or sum(len(row.get('facts', '')) for group in ('rows', 'others')
+                                       for row in data[group]) < 65536:
+            return jsonify(data=data)
+        # Avoid creating several national-size JSON strings during serialization.
+        # All filtering is complete before responding. Encode one locality at a time.
+        def chunks():
+            def encode(value):
+                return app.json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+
+            yield b'{"data":{'
+            for key in ('rows', 'others'):
+                yield encode(key) + b':['
+                for i, row in enumerate(data.pop(key)):
+                    if i:
+                        yield b','
+                    yield encode(row)
+                yield b'],'
+            yield encode(data)[1:] + b'}'
+
+        def compressed():
+            encoder = zlib.compressobj(2, wbits=31)
+            for part in chunks():
+                block = encoder.compress(part)
+                if block:
+                    yield block
+            yield encoder.flush()
+
+        gzip = request.accept_encodings['gzip'] > 0
+        response = Response(compressed() if gzip else chunks(), mimetype='application/json')
+        response.vary.add("Accept-Encoding")
+        if gzip:
+            response.headers['Content-Encoding'] = 'gzip'
+        return response
 
     @app.post("/api/valuation")
     def valuation():

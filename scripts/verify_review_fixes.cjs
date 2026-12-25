@@ -11,6 +11,7 @@ function definition(name) {
   return source.slice(match.index, match.index + 5 + next);
 }
 function load(context, names) {
+  context.window ??= {};
   vm.createContext(context);
   vm.runInContext(names.map(definition).join('\n'), context);
   return context;
